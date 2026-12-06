@@ -18,7 +18,7 @@ const CFG = {
   currentYear:    2026,
 
   subcityGeoId:      '1MHezY_kdcWhO723gCfmGg3k3ID7trnwt',
-  woredaGeoId:       '1rSldbypbmJVTMwc7JfkT--KSrAAhVZYZ',
+  woredaGeoId:       '1pLZ3EVYik6jjeJb1EkNRAj28JfXX6U9i',
   subcityGeoNameProp:'AllSubcity_georef',
   woredaGeoNameProp: 'AllWoreda_georef',
 
