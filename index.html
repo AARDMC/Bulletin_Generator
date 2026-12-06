@@ -617,6 +617,18 @@ function render() {
     </div>`;
   const foot = n => `<div class="foot">Addis Ababa City Administration Health Bureau · Epi Week ${M.week}/${M.year} · Page ${n}${ORIENT === 'landscape' ? ' · ' : '<br>'}Designed by: Addis Ababa City Data Management Center for Health</div>`;
 
+  function mapScopeIdx_(g, gm) {
+    // Indices of the woreda polygons to draw: selected woreda, else selected sub-city, else null (= all).
+    const M = D.meta || {};
+    if (M.scopeWor && gm[M.scopeWor] && gm[M.scopeWor].length) return new Set(gm[M.scopeWor]);
+    if (M.scopeSub) {
+      const k = norm(M.scopeSub), idx = new Set();
+      g.features.forEach((f, i) => { if (norm(f.properties.s) === k) idx.add(i); });
+      if (idx.size) return idx;
+    }
+    return null;
+  }
+
   function mapOutbreakSvg() {
     const g  = D.geo && D.geo.wor;
     const gm = (D.geoMap && D.geoMap.wor) || {};
@@ -625,7 +637,9 @@ function render() {
     if (!Object.keys(gm).length)
       return '<p class="txt">Woreda GeoJSON could not be matched. Run diagnoseGeo() in the editor.</p>';
 
-    const proj = projector(g.features, MAP_W);
+    const scopeIdx = mapScopeIdx_(g, gm);
+    const sf = scopeIdx ? g.features.filter((f, i) => scopeIdx.has(i)) : g.features;
+    const proj = projector(sf, MAP_W);
     if (!proj) return '<p class="txt">Could not compute map bounds.</p>';
     const { W, H, P } = proj;
 
@@ -647,15 +661,16 @@ function render() {
       });
     });
 
-    const shapes = g.features.map(f =>
+    const shapes = sf.map(f =>
       `<path d="${pathOf(f, P)}" fill="#ffffff" stroke="#8a9aaa"
              stroke-width="0.6" stroke-linejoin="round"/>`
     ).join('');
-    const subcity = subcityOutlineSvg(g.features, P, 1.5);
+    const subcity = subcityOutlineSvg(sf, P, 1.5);
 
     const ICON = 14, ROW_H = 20, ROW_W = 58, ROW_GAP = 2, markers = [];
 
     g.features.forEach((f, i) => {
+      if (scopeIdx && !scopeIdx.has(i)) return;
       const diseases = hotByIdx.get(i);
       if (!diseases) return;
       const c = centroidOf(f, P);
@@ -702,7 +717,7 @@ function render() {
     });
 
     const PAD = 34;
-    const vp = projectedBBox(g.features, P, PAD) || { x0: -PAD, y0: -PAD, w: W + 2*PAD, h: H + 2*PAD };
+    const vp = projectedBBox(sf, P, PAD) || { x0: -PAD, y0: -PAD, w: W + 2*PAD, h: H + 2*PAD };
     const svg = `<svg xmlns="http://www.w3.org/2000/svg"
                       xmlns:xlink="http://www.w3.org/1999/xlink"
                       viewBox="${vp.x0.toFixed(1)} ${vp.y0.toFixed(1)} ${vp.w.toFixed(1)} ${vp.h.toFixed(1)}"
@@ -719,15 +734,17 @@ function render() {
     if (!Object.keys(gm).length)
       return '<p class="txt">Woreda GeoJSON could not be matched to the data.</p>';
 
-    const proj = projector(g.features, MAP_W);
+    const scopeIdx = mapScopeIdx_(g, gm);
+    const sf = scopeIdx ? g.features.filter((f, i) => scopeIdx.has(i)) : g.features;
+    const proj = projector(sf, MAP_W);
     if (!proj) return '<p class="txt">Could not compute map bounds.</p>';
     const { W, H, P } = proj;
 
-    const shapes = g.features.map(f =>
+    const shapes = sf.map(f =>
       `<path d="${pathOf(f, P)}" fill="#ffffff" stroke="#8a9aaa"
              stroke-width="0.4" stroke-linejoin="round"/>`
     ).join('');
-    const subcity = subcityOutlineSvg(g.features, P, 1.2);
+    const subcity = subcityOutlineSvg(sf, P, 1.2);
 
     const agg = {};
     D.immediate.forEach(dd => {
@@ -745,6 +762,7 @@ function render() {
 
     const bubbles = Object.keys(agg).map(iStr => {
       const i = +iStr;
+      if (scopeIdx && !scopeIdx.has(i)) return '';
       const f = g.features[i];
       if (!f) return '';
       const c = centroidOf(f, P);
@@ -759,10 +777,9 @@ function render() {
     }).join('');
 
     const PAD = 28;
-    const vp = projectedBBox(g.features, P, PAD) || { x0: -PAD, y0: -PAD, w: W + 2*PAD, h: H + 2*PAD };
+    const vp = projectedBBox(sf, P, PAD) || { x0: -PAD, y0: -PAD, w: W + 2*PAD, h: H + 2*PAD };
     const svg = `<svg xmlns="http://www.w3.org/2000/svg"
                       viewBox="${vp.x0.toFixed(1)} ${vp.y0.toFixed(1)} ${vp.w.toFixed(1)} ${vp.h.toFixed(1)}"
-                      preserveAspectRatio="xMidYMid meet">
                       preserveAspectRatio="xMidYMid meet">
                    ${shapes}${subcity}${bubbles}
                  </svg>`;
@@ -1067,7 +1084,9 @@ function render() {
           x:{ title:{ display:true, text:xTitle }, ticks:{ font:{ size:7 } } } } }
     }));
   };
-  tcc('#tc', D.tc.fac,  `District T&C: Week ${M.week}`, 'Sub-cities');
+  const tcLvl = D.tc.level || 'Sub-cities';
+  const tcTitle = { 'Sub-cities': 'District', 'Woredas': 'Woreda', 'Facilities': 'Facility' }[tcLvl] || 'District';
+  tcc('#tc', D.tc.fac,  `${tcTitle} T&C: Week ${M.week}`, tcLvl);
   tcc('#th', D.tc.hosp, `Hospital T&C: Week ${M.week}`, 'Hospitals');
 
   D.weekly.forEach(d => {
