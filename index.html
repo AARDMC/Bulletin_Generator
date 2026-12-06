@@ -497,6 +497,7 @@ function activeFilter_() {
 }
 function distLevel_(d) {
   const f = activeFilter_();
+  if (norm(f.subcity) === 'hospitals') return { arr: d.fac || [], noun: 'hospitals' };
   if (f.woreda) return { arr: d.fac || [], noun: 'facilities' };
   if (f.subcity) {
     if (d.wor && d.wor.length) return { arr: d.wor, noun: 'woredas' };
@@ -1100,7 +1101,7 @@ function render() {
     }));
   };
   const tcLvl = D.tc.level || 'Sub-cities';
-  const tcTitle = { 'Sub-cities': 'District', 'Woredas': 'Woreda', 'Facilities': 'Facility' }[tcLvl] || 'District';
+  const tcTitle = { 'Sub-cities': 'District', 'Woredas': 'Woreda', 'Facilities': 'Facility', 'Hospitals': 'Hospital' }[tcLvl] || 'District';
   tcc('#tc', D.tc.fac,  `${tcTitle} T&C: Week ${M.week}`, tcLvl);
   if (!hideHosp) tcc('#th', D.tc.hosp, `Hospital T&C: Week ${M.week}`, 'Hospitals');
 
@@ -1118,7 +1119,7 @@ function render() {
                 datasets: [{ data: sorted.map(x=>x[1]), backgroundColor: dc }] },
         options: { indexAxis:'y', animation:false, maintainAspectRatio:false,
           plugins:{ legend:{ display:false },
-            title:{ display:true, text: d.label + ' Distribution' + (dl.noun === 'sub-cities' ? '' : ' by ' + ({ woredas: 'woreda', facilities: 'facility' }[dl.noun] || dl.noun)),
+            title:{ display:true, text: d.label + ' Distribution' + (dl.noun === 'sub-cities' ? '' : ' by ' + ({ woredas: 'woreda', facilities: 'facility', hospitals: 'hospital' }[dl.noun] || dl.noun)),
                     color:NAVY, font:{ size:12, weight:'bold' } } },
           scales: { x:{ title:{ display:true, text:'Number of cases' } },
                     y:{ ticks:{ font:{ size:8 } } } } }
