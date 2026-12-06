@@ -651,7 +651,7 @@ function render() {
       `<path d="${pathOf(f, P)}" fill="#ffffff" stroke="#8a9aaa"
              stroke-width="0.6" stroke-linejoin="round"/>`
     ).join('');
-    const subcity = subcityOutlineSvg(g.features, P, 3.5);
+    const subcity = subcityOutlineSvg(g.features, P, 1.5);
 
     const ICON = 14, ROW_H = 20, ROW_W = 58, ROW_GAP = 2, markers = [];
 
@@ -727,7 +727,7 @@ function render() {
       `<path d="${pathOf(f, P)}" fill="#ffffff" stroke="#8a9aaa"
              stroke-width="0.4" stroke-linejoin="round"/>`
     ).join('');
-    const subcity = subcityOutlineSvg(g.features, P, 3.0);
+    const subcity = subcityOutlineSvg(g.features, P, 1.2);
 
     const agg = {};
     D.immediate.forEach(dd => {
