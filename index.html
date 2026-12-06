@@ -1071,11 +1071,13 @@ function render() {
     <h2>EVD Media Scanning Report</h2>
     <table>
       <tr><th>Country</th><th>Confirmed Cases</th><th>Confirmed Deaths</th><th>CFR</th><th>Remark</th></tr>
-      ${evdList.map(e => `<tr><td>${esc(e.country) || '&nbsp;'}</td><td>${e.country ? e.cases : '&nbsp;'}</td><td>${e.country ? e.deaths : '&nbsp;'}</td>
-        <td>${e.country ? (e.cases ? (e.deaths / e.cases * 100).toFixed(1) + '%' : '-') : '&nbsp;'}</td><td>${esc(e.remark) || '&nbsp;'}</td></tr>`).join('')}
+      ${evdList.map(e => { const has = e.country && e.cases != null;
+        return `<tr><td>${esc(e.country) || '&nbsp;'}</td><td>${has ? e.cases.toLocaleString() : (e.country ? '—' : '&nbsp;')}</td><td>${has && e.deaths != null ? e.deaths.toLocaleString() : (e.country ? '—' : '&nbsp;')}</td>
+        <td>${has && e.deaths != null ? (e.cases ? (e.deaths / e.cases * 100).toFixed(1) + '%' : '-') : (e.country ? '—' : '&nbsp;')}</td><td>${esc(e.remark) || '&nbsp;'}</td></tr>`; }).join('')}
       <tr class="sub"><td>Total</td><td>${evdCases}</td><td>${evdDeaths}</td>
         <td>${evdCases ? (evdDeaths / evdCases * 100).toFixed(1) + '%' : '-'}</td><td></td></tr>
     </table>
+    ${D.evdMeta && D.evdMeta.asOf ? `<div class="txt" style="font-size:10px;margin:2px 0 0">Source: ${esc(D.evdMeta.source)} · as of ${esc(D.evdMeta.asOf)}</div>` : ''}
 
     <h2>CBES Weekly Executive Summary</h2>
     <p class="txt" style="margin:0">${cebsSummary}</p>
