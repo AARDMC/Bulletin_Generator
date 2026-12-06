@@ -123,7 +123,9 @@ const HOSP_SHORT = {
   'Zewditu Memorial General Hospital':                  'Zewditu'
 };
 
-const normName_ = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const normName_ = s => String(s || '').toLowerCase()
+  .replace(/nefas/g, 'nifas')            // Nefas / Nifas Silk Lafto spelling
+  .replace(/[^a-z0-9]/g, '');
 
 const HOSPITAL_LOC_NORM = {};
 Object.keys(HOSPITAL_LOC).forEach(k => { HOSPITAL_LOC_NORM[normName_(k)] = HOSPITAL_LOC[k]; });
@@ -279,21 +281,23 @@ function manual_(ss) {
 }
 
 /* ============================ GEOJSON ============================ */
-const SUB_NAME_PROPS_ = ['subcity','sub_city','SubCity','Sub_City','SUBCITY','subcity_name','sub_city_name','SubCity_Name',
-  'SUBCITY_NAME','subcityname','sub_city_nm','zone','Zone','ZONE','zone_name','zone_nm','Zone_Nm','district','District',
-  'DISTRICT','dist_name','adm3_name','ADM3_EN','ADM3_NAME','adm3','ADM3','name','Name','NAME','name_en','Name_EN','NAME_EN',
-  'En_Name','en_name','ENAME','shapeName','Shape_Name','SHAPENAME','label','LABEL','title'];
-const WOR_NAME_PROPS_ = ['woreda','Woreda','WOREDA','woreda_name','Woreda_Name','WoredaName','woredaname','WOREDANAME',
-  'woreda_nm','Woreda_Nm','WOREDA_NM','wereda','wereda_name','Wereda_Name','weredaName','WEREDA_NAME','adm4_name','ADM4_EN',
-  'ADM4_NAME','adm4','ADM4','adm4name','ADM4NAME','name_4','NAME_4','Name_4','w_name','W_NAME','WName','Wname','name','Name',
-  'NAME','name_en','Name_EN','NAME_EN','En_Name','en_name','ENAME','shapeName','Shape_Name','SHAPENAME','label','LABEL','title'];
-const SUB_OF_WOR_PROPS_ = ['subcity','sub_city','SubCity','Sub_City','SUBCITY','subcity_name','sub_city_name','SubCity_Name',
-  'SUBCITY_NAME','subcityname','zone','Zone','ZONE','zone_name','zone_nm','Zone_Nm','district','District','DISTRICT','dist_name',
-  'adm3_name','ADM3_EN','ADM3_NAME'];
+const SUB_NAME_PROPS_ = ['level5name','level_5_name','ZONE NAME','ZONE_NAME','zone_name','subcity','sub_city','SubCity','Sub_City',
+  'SUBCITY','subcity_name','sub_city_name','SubCity_Name','SUBCITY_NAME','subcityname','sub_city_nm','zone','Zone','ZONE','zone_nm',
+  'Zone_Nm','district','District','DISTRICT','dist_name','adm3_name','ADM3_EN','ADM3_NAME','adm3','ADM3','name','Name','NAME',
+  'name_en','Name_EN','NAME_EN','En_Name','en_name','ENAME','shapeName','Shape_Name','SHAPENAME','label','LABEL','title'];
+const WOR_NAME_PROPS_ = ['level6name','level_6_name','WOREDA NAM','WOREDA_NAM','woreda_name','woreda','Woreda','WOREDA',
+  'woreda_nm','Woreda_Nm','WOREDA_NM','WoredaName','woredaname','WOREDANAME','wereda','wereda_name','Wereda_Name','weredaName',
+  'WEREDA_NAME','orgunit_na','orgunit_name','adm4_name','ADM4_EN','ADM4_NAME','adm4','ADM4','adm4name','ADM4NAME','name_4',
+  'NAME_4','Name_4','w_name','W_NAME','WName','Wname','name','Name','NAME','name_en','Name_EN','NAME_EN','En_Name','en_name',
+  'ENAME','shapeName','Shape_Name','SHAPENAME','label','LABEL','title'];
+const SUB_OF_WOR_PROPS_ = ['level5name','level_5_name','ZONE NAME','ZONE_NAME','zone_name','subcity','sub_city','SubCity',
+  'Sub_City','SUBCITY','subcity_name','sub_city_name','SubCity_Name','SUBCITY_NAME','subcityname','sub_city_nm','zone','Zone',
+  'ZONE','zone_nm','Zone_Nm','district','District','DISTRICT','dist_name','adm3_name','ADM3_EN','ADM3_NAME'];
 
 let GEO_ = {};
 const geoNorm_ = s => String(s || '').toLowerCase()
   .replace(/sub[\s_\-]*city/g, '').replace(/kifle[\s_\-]*ketema/g, '')
+  .replace(/nefas/g, 'nifas')            // Nefas / Nifas Silk Lafto spelling
   .replace(/[^a-z0-9]/g, '');
 
 function canonSubGeo_(name) {
@@ -338,36 +342,39 @@ function cacheGetBig_(key) {
 }
 
 /* Keys that are clearly identifiers/measurements rather than place names. */
-const GEO_ID_KEYS_ = /(^|[_\s])(id|gid|fid|objectid|osm_id|shape|shapelen|shape_leng|shape_area|st_area|area|length|len|perimeter|code|no|number|num|centroid|latitude|longitude|lat|lon|elevation|height|width|x|y|z)([_\s]|$)/i;
+const GEO_ID_KEYS_ = /(^|[_\s])(id|gid|fid|uid|uuid|objectid|osm_id|shape|shapelen|shape_leng|shape_area|st_area|area|length|len|perimeter|code|no|number|num|level|centroid|latitude|longitude|lat|lon|elevation|height|width|x|y|z)([_\s]|$)|(id|uid|uuid|code|fid)$/i;
 
+/* Per-property profile: coverage, value types and how many distinct values. */
 function geoPropCoverage_(features, key) {
-  let cov = 0, str = 0, numeric = 0;
+  let cov = 0, text = 0, numeric = 0;
+  const distinct = {};
   features.forEach(f => {
     const p = f && f.properties ? f.properties[key] : undefined;
     if (p === undefined || p === null || String(p).trim() === '') return;
     cov++;
-    if (typeof p === 'string') str++;
     if (typeof p === 'number' || /^[\s\d.,\-+]+$/.test(String(p).trim())) numeric++;
+    else text++;
+    distinct[String(p).trim().toLowerCase()] = 1;
   });
-  return { cov, str, numeric };
+  return { cov, text, numeric, distinct: Object.keys(distinct).length };
 }
 
-/* Pick the property that holds the place name. Honours the configured name
- * property first, then the known aliases, then auto-detects a clean schema. */
+/* Pick the property that holds the place name.
+ * A real place-name column is mostly text and has many distinct values; a
+ * region column (one repeated value) or an id/code column is rejected, so a
+ * "clean" file can use any column naming. */
 function chooseGeoNameKey_(features, preferred) {
   const total = features.length || 1;
   const minCov = Math.ceil(total * 0.5);
-  let best = null, bestText = null;
-  preferred.forEach((k) => {
+  let best = null;
+
+  preferred.forEach(k => {
     const c = geoPropCoverage_(features, k);
-    if (!c.cov) return;
-    const numericOnly = c.numeric >= c.cov * 0.8;
-    const cand = { k, cov: c.cov };
-    if (!best || c.cov > best.cov) best = cand;
-    if (!numericOnly && (!bestText || c.cov > bestText.cov)) bestText = cand;
+    if (c.cov < minCov || c.numeric >= c.cov * 0.8) return;
+    const uniq = c.distinct / c.cov;
+    if (!best || uniq > best.uniq) best = { k: k, uniq: uniq, cov: c.cov };
   });
-  if (bestText && bestText.cov >= minCov) return bestText.k;
-  if (best && best.cov >= minCov) return best.k;
+  if (best && best.uniq >= 0.5) return best.k;
 
   const keys = [], seen = {};
   features.forEach(f => Object.keys((f && f.properties) || {}).forEach(k => {
@@ -377,15 +384,14 @@ function chooseGeoNameKey_(features, preferred) {
   keys.forEach(k => {
     if (GEO_ID_KEYS_.test(k)) return;
     const c = geoPropCoverage_(features, k);
-    if (!c.cov) return;
-    if (c.numeric >= c.cov * 0.8) return;                   // numeric column
-    const hint = /(name|label|title|woreda|wereda|subcity|sub_city|zone|district|kebele|keble)/i.test(k) ? 1 : 0;
-    const cand = { k, cov: c.cov, hint };
-    if (!auto || c.cov > auto.cov || (c.cov === auto.cov && hint > auto.hint)) auto = cand;
+    if (c.cov < minCov || c.numeric >= c.cov * 0.8) return;
+    const uniq = c.distinct / c.cov;
+    const hint = /(name|label|title|woreda|wereda|subcity|sub_city|zone|district|kebele|keble|orgunit)/i.test(k) ? 0.25 : 0;
+    const score = uniq + hint;
+    if (!auto || score > auto.score) auto = { k: k, score: score };
   });
   if (auto) return auto.k;
-  const fallback = bestText || best;
-  return fallback ? fallback.k : '';
+  return best ? best.k : '';
 }
 
 /* Pick the property that holds the sub-city for each woreda feature. Uses the
@@ -461,12 +467,15 @@ function reduceGeo_(raw, kind) {
   return { features: out, warn: warn };
 }
 
+/* Bump when the reduce/detect logic changes so stale cached maps are ignored. */
+const GEO_CACHE_V = 'v3';
+
 function loadGeo_(kind) {
   if (GEO_[kind]) return GEO_[kind];
   const id = kind === 'sub' ? CFG.subcityGeoId : CFG.woredaGeoId;
   if (!id || id.indexOf('PASTE') >= 0) return null;
   const file = DriveApp.getFileById(id);
-  const key = 'geo_' + kind + '_' + id + '_' + file.getLastUpdated().getTime();
+  const key = 'geo_' + GEO_CACHE_V + '_' + kind + '_' + id + '_' + file.getLastUpdated().getTime();
   let g = cacheGetBig_(key);
   if (!g) {
     g = reduceGeo_(JSON.parse(file.getBlob().getDataAsString()), kind);
