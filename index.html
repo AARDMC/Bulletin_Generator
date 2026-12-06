@@ -870,11 +870,34 @@ function render() {
     `more than <b>${D.perinatal.reviewed || 0}%</b> of deaths were reviewed. <b>${D.perinatal.preventable || 0}%</b> of perinatal deaths were preventable and <b>${D.perinatal.delay3 || 0}%</b> of PD were Delay 3.` :
     'No perinatal death review data available.';
 
-  const immSorted = D.immediate.filter(d => d.total).sort((a,b)=>b.total-a.total).slice(0,3);
-  const immediateSummary =
-    `In Week ${M.week}, surveillance detected <b>${D.immediate.reduce((a,d)=>a+d.total,0)}</b> total cases across ${D.immediate.length} priority categories. ` +
-    `Key conditions requiring immediate action included: ${immSorted.map(d => nm(d.label) + ' (n=' + d.total + ')').join(', ')}. ` +
-    (M.cn30 ? `${M.cn30} cases were reported within 30 minutes to next level and signal verified and under monitoring.` : '');
+  const NUMW = ['zero','one','two','three','four','five','six','seven','eight','nine','ten'];
+  const immPhrase = {
+    chemical_poisoning: n => `<b>${n}</b> case${n === 1 ? '' : 's'} of chemical poisoning`,
+    perinatal_death:    n => `<b>${n}</b> perinatal death${n === 1 ? '' : 's'}`,
+    measles:            n => `<b>${n}</b> suspected measles case${n === 1 ? '' : 's'}`,
+    rabies_exposure:    n => `<b>${n}</b> suspected human rabies exposure${n === 1 ? '' : 's'}`,
+    afp_polio:          n => `<b>${n}</b> suspected AFP/polio case${n === 1 ? '' : 's'}`
+  };
+  const immNone = {
+    chemical_poisoning: 'chemical poisoning', perinatal_death: 'perinatal death', measles: 'suspected measles',
+    rabies_exposure: 'suspected human rabies exposure', afp_polio: 'suspected AFP/polio'
+  };
+  const immList  = D.immediate.filter(d => d.total).sort((a,b)=>b.total-a.total);
+  const immZero  = D.immediate.filter(d => !d.total);
+  const immTotal = D.immediate.reduce((a,d)=>a+d.total,0);
+  const joinAnd  = a => a.length < 2 ? (a[0] || '') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+  const immWhere = M.filtered && M.scope ? ` in ${esc(M.scope)}` : '';
+  const nCat = D.immediate.length;
+  const immediateSummary = immTotal
+    ? `In Week ${M.week}${immWhere}, the surveillance system detected a total of <b>${immTotal}</b> case${immTotal === 1 ? '' : 's'} across ${NUMW[nCat] || nCat} priority categories. ` +
+      `Conditions requiring immediate public health action included ${joinAnd(immList.map(d => (immPhrase[d.key] ? immPhrase[d.key](d.total) : `<b>${d.total}</b> ${esc(d.label.toLowerCase())}`)))}` +
+      (immZero.length ? `, while no ${joinAnd(immZero.map(d => immNone[d.key] || esc(d.label.toLowerCase())))} ${immZero.length === 1 ? 'case was' : 'cases were'} reported` : '') + '. ' +
+      ((D.maternal.ytd || D.perinatal.ytd)
+        ? `Cumulatively, from week 1 to week ${M.week} of ${M.year}, ${D.maternal.ytd ? `<b>${D.maternal.ytd}</b> maternal death${D.maternal.ytd === 1 ? '' : 's'}` : ''}${D.maternal.ytd && D.perinatal.ytd ? ' and ' : ''}${D.perinatal.ytd ? `<b>${D.perinatal.ytd}</b> perinatal death${D.perinatal.ytd === 1 ? '' : 's'}` : ''} ${(D.maternal.ytd || 0) + (D.perinatal.ytd || 0) === 1 ? 'has' : 'have'} been recorded. ` : '') +
+      `In response, public health measures such as active case search and contact tracing have been implemented to interrupt disease transmission and prevent further occurrence of cases.` +
+      (M.cn30 ? ` In addition, ${M.cn30} case${M.cn30 === 1 ? ' was' : 's were'} reported within 30 minutes to the next level, and the signals were verified and are under monitoring.` : '')
+    : `In Week ${M.week}${immWhere}, the surveillance system detected no cases across the ${NUMW[nCat] || nCat} immediately reportable priority categories (${joinAnd(D.immediate.map(d => immNone[d.key] || esc(d.label.toLowerCase())))}). ` +
+      `Routine surveillance, active case search and community-based event monitoring continue so that any signal is detected, verified and acted on without delay.`;
 
   const totalSig = D.cebs.reduce((a,r)=>a+r.n,0);
   const totalVer = D.cebs.reduce((a,r)=>a+r.ver,0);
@@ -911,7 +934,18 @@ function render() {
         <div class="ch"><canvas id="tc"></canvas></div></div>` + (hideHosp ? '' : `
       <div class="col"><div class="subtitle" style="margin:0 0 2px">${tcSub}</div>
         <div class="ch"><canvas id="th"></canvas></div></div>`);
-  const tcSummary = `<p class="txt"><b>Weekly Executive Summary – T&amp;C Performance</b> — During Epidemiological Week ${M.week}, the surveillance system achieved <b>${D.tc.timeliness ?? '—'}%</b> timeliness and <b>${D.tc.completeness ?? '—'}%</b> completeness.</p>`;
+  const tcLow = (arr, k) => (arr || []).length ? arr.slice().sort((x, y) => x[k] - y[k])[0] : null;
+  const tcLowT = tcLow(D.tc.fac, 't'), tcLowC = tcLow(D.tc.fac, 'c');
+  const tcLvlWord = { 'Sub-cities': 'sub-city', 'Woredas': 'woreda', 'Facilities': 'facility', 'Hospitals': 'hospital' }[D.tc.level || 'Sub-cities'] || 'unit';
+  const tcPerf = (v, lbl) => v == null ? '' : (v >= 80 ? `${lbl} met` : `${lbl} fell below`);
+  const tcSummary = `<p class="txt"><b>Weekly Executive Summary – T&amp;C Performance</b> — During Epidemiological Week ${M.week}${M.filtered && M.scope ? ' in ' + esc(M.scope) : ''}, the surveillance system achieved <b>${D.tc.timeliness ?? '—'}%</b> timeliness and <b>${D.tc.completeness ?? '—'}%</b> completeness` +
+    (D.tc.timeliness != null && D.tc.completeness != null
+      ? `; ` + ((D.tc.timeliness >= 80) === (D.tc.completeness >= 80) ? `both ${D.tc.timeliness >= 80 ? 'met' : 'fell below'}` : `${tcPerf(D.tc.timeliness, 'timeliness')} and ${tcPerf(D.tc.completeness, 'completeness')}`) + ` the 80% target shown as the green reference line on each chart.`
+      : '.') +
+    (tcLowT && tcLowC && (tcLowT.t < 80 || tcLowC.c < 80)
+      ? ` The lowest timeliness was observed in <b>${esc(tcLowT.f)}</b> (${tcLowT.t}%) and the lowest completeness in <b>${esc(tcLowC.f)}</b> (${tcLowC.c}%) among ${tcLvlWord === 'facility' ? 'facilities' : tcLvlWord === 'sub-city' ? 'sub-cities' : tcLvlWord + 's'}; these should be followed up to improve reporting.`
+      : '') +
+    ` To ensure reporting legibility, all charts utilize official standardized short names (e.g., Tikur Anbessa, St. Paulo's, Amanuel).</p>`;
   const immLegend = `<div class="txt lg" style="font-size:11px">
         <b>Case Count</b><br>
         ○ 1 &nbsp; ◯ 5 &nbsp; ⬤ 10+<br><br>
