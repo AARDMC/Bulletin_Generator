@@ -488,11 +488,21 @@ function joinList(arr) {
   return arr.slice(0, -1).join(', ') + ', and ' + arr[arr.length - 1];
 }
 /* Distribution level follows the applied filter: sub-cities → woredas → facilities */
+function activeFilter_() {
+  const o = (D.options && D.options.filter) || {}, m = D.meta || {};
+  const el = id => { const e = document.getElementById(id); return e ? e.value : ''; };
+  // applied filter first (server echo), then server scope names, then the dropdowns
+  return { subcity: o.subcity || m.scopeSub || (m.filtered ? el('f-sub') : ''),
+           woreda:  o.woreda  || m.scopeWor || (m.filtered ? el('f-wor') : '') };
+}
 function distLevel_(d) {
-  const f = (D.options && D.options.filter) || {};
-  if (f.woreda && d.fac && d.fac.length) return { arr: d.fac, noun: 'facilities' };
-  if (f.subcity && !f.woreda && d.wor && d.wor.length) return { arr: d.wor, noun: 'woredas' };
-  if (f.woreda || f.subcity) return { arr: f.woreda ? d.fac : d.wor, noun: f.woreda ? 'facilities' : 'woredas' };
+  const f = activeFilter_();
+  if (f.woreda) return { arr: d.fac || [], noun: 'facilities' };
+  if (f.subcity) {
+    if (d.wor && d.wor.length) return { arr: d.wor, noun: 'woredas' };
+    if (d.fac && d.fac.length) return { arr: d.fac, noun: 'facilities' };
+    return { arr: [], noun: 'woredas' };
+  }
   return { arr: d.sub || [], noun: 'sub-cities' };
 }
 function richNarrative(d, extraTxt, M) {
@@ -900,7 +910,7 @@ function render() {
         <div class="subtitle">Descriptive Analysis (Uncoordinated Detection + Expert Verification)</div>
         ${outbreakMapBlock}`;
   const tcSub = 'Applied Official Standardized Short-Name Mapping';
-  const hideHosp = !!((D.options && D.options.filter) && (D.options.filter.subcity || D.options.filter.woreda));
+  const hideHosp = !!(activeFilter_().subcity || activeFilter_().woreda);
   const tcCharts = `<div class="col"><div class="subtitle" style="margin:0 0 2px">${tcSub}</div>
         <div class="ch"><canvas id="tc"></canvas></div></div>` + (hideHosp ? '' : `
       <div class="col"><div class="subtitle" style="margin:0 0 2px">${tcSub}</div>
