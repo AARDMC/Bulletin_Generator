@@ -1408,9 +1408,13 @@ const EXP = {
         border: { type: 'solid', pt: 0.75, color: '333333' }, margin: [3, 4, 3, 4] };
       if (!EXP.transp(cs.backgroundColor)) o.fill = { color: EXP.rgbHex(cs.backgroundColor) };
       if (td.colSpan > 1) o.colspan = td.colSpan;
+      if (td.rowSpan > 1) o.rowspan = td.rowSpan;
       return { text: td.textContent.replace(/\s+/g, ' ').trim(), options: o };
     }));
-    const colW = Array.from(trs[0].cells).map(td => td.getBoundingClientRect().width * ctx.s);
+    // column widths come from the widest row with no merged cells (the first row may be a merged title)
+    const maxCells = Math.max(...trs.map(tr => tr.cells.length));
+    const baseRow = trs.find(tr => tr.cells.length === maxCells && Array.from(tr.cells).every(td => td.colSpan === 1)) || trs[0];
+    const colW = Array.from(baseRow.cells).map(td => td.getBoundingClientRect().width * ctx.s);
     const rowH = trs.map(tr => tr.getBoundingClientRect().height * ctx.s);
     ctx.slide.addTable(rows, { x: r.x, y: r.y, w: r.w, colW, rowH, autoPage: false });
   },
