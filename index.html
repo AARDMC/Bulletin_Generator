@@ -653,8 +653,7 @@ function render() {
     const gm = (D.geoMap && D.geoMap.wor) || {};
     if (!g || !g.features || !g.features.length)
       return '<p class="txt">Woreda map not configured.</p>';
-    if (!Object.keys(gm).length)
-      return '<p class="txt">Woreda GeoJSON could not be matched. Run diagnoseGeo() in the editor.</p>';
+    // No woreda match (e.g. historical year): still draw the boundaries, just without markers.
 
     const scopeIdx = mapScopeIdx_(g, gm);
     const sf = scopeIdx ? g.features.filter((f, i) => scopeIdx.has(i)) : g.features;
@@ -750,8 +749,6 @@ function render() {
     const g  = D.geo && D.geo.wor;
     const gm = (D.geoMap && D.geoMap.wor) || {};
     if (!g || !g.features || !g.features.length) return '';
-    if (!Object.keys(gm).length)
-      return '<p class="txt">Woreda GeoJSON could not be matched to the data.</p>';
 
     const scopeIdx = mapScopeIdx_(g, gm);
     const sf = scopeIdx ? g.features.filter((f, i) => scopeIdx.has(i)) : g.features;
@@ -895,7 +892,7 @@ function render() {
   // The map is always drawn; with no outbreaks it simply shows the boundaries plus a note.
   const outbreakMapBlock = `${mapOutbreakSvg()}` + (hasOutbreaks
     ? `<div class="legend-row"><b>Disease Type:</b> ${outbreakLegend()}</div>`
-    : `<div class="legend-row" style="justify-content:center"><b style="color:var(--navy)">No active outbreaks this week.</b>&nbsp;Continue routine surveillance and alert monitoring.</div>`);
+    : `<div class="legend-row" style="justify-content:center;text-align:center"><span style="display:block"><b style="color:var(--navy)">No active outbreaks this week.</b> Continue routine surveillance and alert monitoring.</span></div>`);
 
   const L = ORIENT === 'landscape';
   const kpisHtml = `<div class="kpis">
