@@ -1044,7 +1044,7 @@ function onYearChange() {
     if (!res || !res.ok) { showErr('Year load failed: ' + (res && res.error || 'unknown')); return; }
     D.options = res.data.options;
     if (!D.icons) D.icons = res.data.icons;
-    if (!D.geo || !D.geo.sub) D.geo = res.data.geo;
+    if (!D.geo || !D.geo.wor) D.geo = res.data.geo;
     if (res.data.geoMap) D.geoMap = res.data.geoMap;
     populateFilters();
   }).catch(e => showErr('Year load failed: ' + e.message));
@@ -1062,7 +1062,7 @@ function applyFilters(refresh) {
       const nd = res.data;
       if (!nd.logo) nd.logo = D.logo;
       if (!nd.icons) nd.icons = D.icons;
-      if (!nd.geo || !nd.geo.sub) nd.geo = D.geo;
+      if (!nd.geo || !nd.geo.wor) nd.geo = D.geo;
       if (!nd.geoMap) nd.geoMap = D.geoMap;
       D = nd;
       try { render(); } catch (e) { showErr('Render: ' + e.message); }

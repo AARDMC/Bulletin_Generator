@@ -17,7 +17,10 @@ const CFG = {
   currentSheetId: '1yUKNSoMFKyOa9WSMVt1ucmndXE9uveigVnvKzOT3wck',
   currentYear:    2026,
 
-  subcityGeoId:      '1MHezY_kdcWhO723gCfmGg3k3ID7trnwt',
+  // Single clean map file: supplies both the drawn woreda shapes and the
+  // sub-city attribute / name prefix used for matching. The old sub-city-only
+  // GeoJSON is no longer needed.
+  subcityGeoId:      '',
   woredaGeoId:       '1pLZ3EVYik6jjeJb1EkNRAj28JfXX6U9i',
   subcityGeoNameProp:'AllSubcity_georef',
   woredaGeoNameProp: 'AllWoreda_georef',
@@ -276,11 +279,16 @@ function manual_(ss) {
 }
 
 /* ============================ GEOJSON ============================ */
-const SUB_NAME_PROPS_ = ['subcity','sub_city','SubCity','Sub_City','SUBCITY','zone','Zone','ZONE','zone_name',
-  'adm3_name','ADM3_EN','ADM3_NAME','name','Name','NAME','shapeName','Shape_Name','SHAPENAME','label','LABEL','title'];
-const WOR_NAME_PROPS_ = ['woreda','Woreda','WOREDA','woreda_name','Woreda_Name','WoredaName','wereda',
-  'adm4_name','ADM4_EN','ADM4_NAME','name','Name','NAME','shapeName','Shape_Name','SHAPENAME','label','LABEL','title'];
-const SUB_OF_WOR_PROPS_ = ['subcity','sub_city','SubCity','Sub_City','SUBCITY','zone','Zone','ZONE','zone_name',
+const SUB_NAME_PROPS_ = ['subcity','sub_city','SubCity','Sub_City','SUBCITY','subcity_name','sub_city_name','SubCity_Name',
+  'SUBCITY_NAME','subcityname','sub_city_nm','zone','Zone','ZONE','zone_name','zone_nm','Zone_Nm','district','District',
+  'DISTRICT','dist_name','adm3_name','ADM3_EN','ADM3_NAME','adm3','ADM3','name','Name','NAME','name_en','Name_EN','NAME_EN',
+  'En_Name','en_name','ENAME','shapeName','Shape_Name','SHAPENAME','label','LABEL','title'];
+const WOR_NAME_PROPS_ = ['woreda','Woreda','WOREDA','woreda_name','Woreda_Name','WoredaName','woredaname','WOREDANAME',
+  'woreda_nm','Woreda_Nm','WOREDA_NM','wereda','wereda_name','Wereda_Name','weredaName','WEREDA_NAME','adm4_name','ADM4_EN',
+  'ADM4_NAME','adm4','ADM4','adm4name','ADM4NAME','name_4','NAME_4','Name_4','w_name','W_NAME','WName','Wname','name','Name',
+  'NAME','name_en','Name_EN','NAME_EN','En_Name','en_name','ENAME','shapeName','Shape_Name','SHAPENAME','label','LABEL','title'];
+const SUB_OF_WOR_PROPS_ = ['subcity','sub_city','SubCity','Sub_City','SUBCITY','subcity_name','sub_city_name','SubCity_Name',
+  'SUBCITY_NAME','subcityname','zone','Zone','ZONE','zone_name','zone_nm','Zone_Nm','district','District','DISTRICT','dist_name',
   'adm3_name','ADM3_EN','ADM3_NAME'];
 
 let GEO_ = {};
@@ -329,42 +337,125 @@ function cacheGetBig_(key) {
   } catch (e) { return null; }
 }
 
+/* Keys that are clearly identifiers/measurements rather than place names. */
+const GEO_ID_KEYS_ = /(^|[_\s])(id|gid|fid|objectid|osm_id|shape|shapelen|shape_leng|shape_area|st_area|area|length|len|perimeter|code|no|number|num|centroid|latitude|longitude|lat|lon|elevation|height|width|x|y|z)([_\s]|$)/i;
+
+function geoPropCoverage_(features, key) {
+  let cov = 0, str = 0, numeric = 0;
+  features.forEach(f => {
+    const p = f && f.properties ? f.properties[key] : undefined;
+    if (p === undefined || p === null || String(p).trim() === '') return;
+    cov++;
+    if (typeof p === 'string') str++;
+    if (typeof p === 'number' || /^[\s\d.,\-+]+$/.test(String(p).trim())) numeric++;
+  });
+  return { cov, str, numeric };
+}
+
+/* Pick the property that holds the place name. Honours the configured name
+ * property first, then the known aliases, then auto-detects a clean schema. */
+function chooseGeoNameKey_(features, preferred) {
+  const total = features.length || 1;
+  const minCov = Math.ceil(total * 0.5);
+  let best = null, bestText = null;
+  preferred.forEach((k) => {
+    const c = geoPropCoverage_(features, k);
+    if (!c.cov) return;
+    const numericOnly = c.numeric >= c.cov * 0.8;
+    const cand = { k, cov: c.cov };
+    if (!best || c.cov > best.cov) best = cand;
+    if (!numericOnly && (!bestText || c.cov > bestText.cov)) bestText = cand;
+  });
+  if (bestText && bestText.cov >= minCov) return bestText.k;
+  if (best && best.cov >= minCov) return best.k;
+
+  const keys = [], seen = {};
+  features.forEach(f => Object.keys((f && f.properties) || {}).forEach(k => {
+    if (!seen[k]) { seen[k] = 1; keys.push(k); }
+  }));
+  let auto = null;
+  keys.forEach(k => {
+    if (GEO_ID_KEYS_.test(k)) return;
+    const c = geoPropCoverage_(features, k);
+    if (!c.cov) return;
+    if (c.numeric >= c.cov * 0.8) return;                   // numeric column
+    const hint = /(name|label|title|woreda|wereda|subcity|sub_city|zone|district|kebele|keble)/i.test(k) ? 1 : 0;
+    const cand = { k, cov: c.cov, hint };
+    if (!auto || c.cov > auto.cov || (c.cov === auto.cov && hint > auto.hint)) auto = cand;
+  });
+  if (auto) return auto.k;
+  const fallback = bestText || best;
+  return fallback ? fallback.k : '';
+}
+
+/* Pick the property that holds the sub-city for each woreda feature. Uses the
+ * data itself (CFG.subcities) so it works no matter what the column is called. */
+function chooseGeoSubKey_(features, nameKey) {
+  const keys = [], seen = {};
+  features.forEach(f => Object.keys((f && f.properties) || {}).forEach(k => {
+    if (k !== nameKey && !seen[k]) { seen[k] = 1; keys.push(k); }
+  }));
+  let best = null;
+  keys.forEach(k => {
+    let hits = 0;
+    features.forEach(f => {
+      const p = f && f.properties ? f.properties[k] : undefined;
+      if (p !== undefined && p !== null && canonSubGeo_(p)) hits++;
+    });
+    if (hits && (!best || hits > best.hits)) best = { k, hits };
+  });
+  return best ? best.k : '';
+}
+
 function reduceGeo_(raw, kind) {
-  const feats = raw.type === 'FeatureCollection' ? (raw.features || [])
-              : raw.type === 'Feature' ? [raw] : [];
+  const feats = Array.isArray(raw) ? raw
+              : raw && raw.type === 'FeatureCollection' ? (raw.features || [])
+              : raw && raw.type === 'Feature' ? [raw] : [];
+  const valid = feats.filter(f => {
+    const g = f && f.geometry;
+    return g && (g.type === 'Polygon' || g.type === 'MultiPolygon') && g.coordinates;
+  });
   const cfgProp = kind === 'sub' ? CFG.subcityGeoNameProp : CFG.woredaGeoNameProp;
   const nameProps = [cfgProp].concat(kind === 'sub' ? SUB_NAME_PROPS_ : WOR_NAME_PROPS_);
-  const subProps = [CFG.subcityGeoNameProp, 'AllSubCity_georef'].concat(SUB_OF_WOR_PROPS_);
+  const nameKey = chooseGeoNameKey_(valid, nameProps);
+  const subKey = kind === 'wor' ? chooseGeoSubKey_(valid, nameKey) : '';
+  const subFallback = [CFG.subcityGeoNameProp, 'AllSubCity_georef'].concat(SUB_OF_WOR_PROPS_);
   const warn = [], out = [];
-  let usedFallbackProp = '', unnamed = 0, badCrs = false;
+  let unnamed = 0, badCrs = false;
 
   const rnd = c => typeof c[0] === 'number'
     ? (Math.abs(c[0]) > 180 || Math.abs(c[1]) > 90 ? (badCrs = true, [c[0], c[1]]) : [+c[0].toFixed(5), +c[1].toFixed(5)])
     : c.map(rnd);
 
-  feats.forEach(f => {
-    const g = f && f.geometry;
-    if (!g || (g.type !== 'Polygon' && g.type !== 'MultiPolygon') || !g.coordinates) return;
+  valid.forEach(f => {
     const p = f.properties || {};
-    let n = '', np = '';
-    for (const k of nameProps) {
-      if (p[k] !== undefined && p[k] !== null && String(p[k]).trim() !== '') { n = String(p[k]).trim(); np = k; break; }
-    }
-    if (!n) { unnamed++; }
-    if (np && np !== cfgProp) usedFallbackProp = np;
-    let s = '';
-    if (kind === 'wor') {
-      for (const k of subProps) {
-        if (k === np) continue;
-        const c = canonSubGeo_(p[k]); if (c) { s = c; break; }
+    let n = nameKey && p[nameKey] !== undefined && p[nameKey] !== null ? String(p[nameKey]).trim() : '';
+    if (!n) {                                               // per-feature fallback
+      for (const k of nameProps) {
+        if (p[k] !== undefined && p[k] !== null && String(p[k]).trim() !== '') { n = String(p[k]).trim(); break; }
       }
     }
+    if (!n) unnamed++;
+    let s = '';
+    if (kind === 'wor') {
+      if (subKey && p[subKey] !== undefined && p[subKey] !== null) s = canonSubGeo_(p[subKey]);
+      if (!s) {
+        for (const k of subFallback) {
+          if (k === nameKey) continue;
+          const c = canonSubGeo_(p[k]); if (c) { s = c; break; }
+        }
+      }
+      if (!s) s = subHint_(n);
+    }
     out.push({ type: 'Feature', properties: { n: n, s: s },
-               geometry: { type: g.type, coordinates: rnd(g.coordinates) } });
+               geometry: { type: f.geometry.type, coordinates: rnd(f.geometry.coordinates) } });
   });
   const label = kind === 'sub' ? 'Sub-city' : 'Woreda';
   if (!out.length) warn.push(label + ' GeoJSON has no Polygon / MultiPolygon features.');
-  if (usedFallbackProp) warn.push(label + ' GeoJSON: property "' + cfgProp + '" not found on some features; used "' + usedFallbackProp + '".');
+  if (nameKey && nameKey !== cfgProp)
+    warn.push(label + ' GeoJSON: using name property "' + nameKey + '" (configured "' + cfgProp + '").');
+  if (subKey && kind === 'wor')
+    warn.push('Woreda GeoJSON: using sub-city property "' + subKey + '".');
   if (unnamed) warn.push(label + ' GeoJSON: ' + unnamed + ' feature(s) have no usable name property.');
   if (badCrs) warn.push(label + ' GeoJSON coordinates are not lon/lat (WGS84).');
   return { features: out, warn: warn };
@@ -872,7 +963,10 @@ function buildData_(year, week, filter, includeAssets) {
     CFG.immediate.concat(CFG.weekly).forEach(d => { icons[d.key] = icon_(d.key); });
     icons['human_rabies'] = icon_('human_rabies');
     logo = b64_(CFG.logoId);
-    try { geo = { sub: loadGeo_('sub'), wor: loadGeo_('wor') }; } catch (e) { geo = null; }
+    geo = {};
+    try { geo.sub = loadGeo_('sub'); } catch (e) { geo.sub = null; }
+    try { geo.wor = loadGeo_('wor'); } catch (e) { geo.wor = null; }
+    if (!geo.wor && !geo.sub) geo = null;
   }
   let geoMap = null;
   try { geoMap = buildGeoMap_(Y); } catch (e) {
