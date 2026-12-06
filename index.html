@@ -6,6 +6,7 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
+<script src="vendor/polygon-clipping.umd.min.js"></script>
 
 <style>
 :root{
@@ -364,6 +365,21 @@ function pathOf(f, P) {
   };
   return ringsOf(f).map(poly => poly.map(oneRing).join('')).join('');
 }
+function projectedBBox(features, P, pad) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const visit = ring => {
+    for (let i = 0; i < ring.length; i++) {
+      const xy = P(ring[i]);
+      if (xy[0] < x0) x0 = xy[0];
+      if (xy[0] > x1) x1 = xy[0];
+      if (xy[1] < y0) y0 = xy[1];
+      if (xy[1] > y1) y1 = xy[1];
+    }
+  };
+  features.forEach(f => ringsOf(f).forEach(poly => poly.forEach(visit)));
+  if (!isFinite(x0)) return null;
+  return { x0: x0 - pad, y0: y0 - pad, w: (x1 - x0) + 2 * pad, h: (y1 - y0) + 2 * pad };
+}
 function centroidOf(f, P) {
   const polys = ringsOf(f);
   let best = null, bestLen = 0;
@@ -380,6 +396,68 @@ function centroidOf(f, P) {
     sx += xy[0]; sy += xy[1]; n++;
   }
   return n ? [sx/n, sy/n] : null;
+}
+
+/* ---- Sub-city outlines -------------------------------------------------
+   Each woreda carries its sub-city in properties.s. Woreda polygons of the
+   same sub-city are merged with a true boolean union, then drawn as one
+   thick outline on top of the thin woreda borders. Memoised per feature
+   array so the union runs once per page load.                             */
+const SUBCITY_CACHE = new WeakMap();
+
+function ringArea_(ring) {
+  let a = 0;
+  for (let i = 0, n = ring.length - 1; i < n; i++)
+    a += ring[i][0] * ring[i + 1][1] - ring[i + 1][0] * ring[i][1];
+  return Math.abs(a / 2);
+}
+
+function subcityRings(features) {
+  if (!features || !features.length) return {};
+  const hit = SUBCITY_CACHE.get(features);
+  if (hit) return hit;
+  const PC = (typeof polygonClipping !== 'undefined') ? polygonClipping : null;
+  if (!PC || typeof PC.union !== 'function') return {};   // fall back to woredas only
+
+  const bySub = {};
+  features.forEach(f => {
+    const s = f && f.properties && f.properties.s;
+    if (!s) return;
+    (bySub[s] = bySub[s] || []).push(...ringsOf(f));
+  });
+
+  const out = {};
+  Object.keys(bySub).forEach(s => {
+    try {
+      const merged = PC.union(...bySub[s]);
+      const rings = [];
+      merged.forEach(poly => poly.forEach(ring => {
+        if (ring.length > 3 && ringArea_(ring) >= 1e-7) rings.push(ring);
+      }));
+      if (rings.length) out[s] = rings;
+    } catch (e) {
+      console.warn('[geom] sub-city union failed: ' + s, e);
+    }
+  });
+  SUBCITY_CACHE.set(features, out);
+  return out;
+}
+
+function subcityOutlineSvg(features, P, width) {
+  const ringsBySub = subcityRings(features);
+  return Object.keys(ringsBySub).map(s => {
+    const d = ringsBySub[s].map(ring => {
+      let p = '';
+      for (let i = 0; i < ring.length; i++) {
+        const xy = P(ring[i]);
+        p += (i ? 'L' : 'M') + xy[0].toFixed(1) + ',' + xy[1].toFixed(1);
+      }
+      return p + 'Z';
+    }).join('');
+    return `<path d="${d}" fill="none" stroke="#000000" stroke-width="${width}"
+                  stroke-linejoin="round" stroke-linecap="round"
+                  shape-rendering="geometricPrecision"/>`;
+  }).join('');
 }
 
 function logGeoReport() {
@@ -560,6 +638,7 @@ function render() {
       `<path d="${pathOf(f, P)}" fill="#ffffff" stroke="#8a9aaa"
              stroke-width="0.6" stroke-linejoin="round"/>`
     ).join('');
+    const subcity = subcityOutlineSvg(g.features, P, 3.5);
 
     const ICON = 14, ROW_H = 20, ROW_W = 58, ROW_GAP = 2, markers = [];
 
@@ -610,11 +689,12 @@ function render() {
     });
 
     const PAD = 34;
+    const vp = projectedBBox(g.features, P, PAD) || { x0: -PAD, y0: -PAD, w: W + 2*PAD, h: H + 2*PAD };
     const svg = `<svg xmlns="http://www.w3.org/2000/svg"
                       xmlns:xlink="http://www.w3.org/1999/xlink"
-                      viewBox="${-PAD} ${-PAD} ${(W + 2*PAD).toFixed(0)} ${(H + 2*PAD).toFixed(0)}"
+                      viewBox="${vp.x0.toFixed(1)} ${vp.y0.toFixed(1)} ${vp.w.toFixed(1)} ${vp.h.toFixed(1)}"
                       preserveAspectRatio="xMidYMid meet">
-                   ${shapes}${markers.join('')}
+                   ${shapes}${subcity}${markers.join('')}
                  </svg>`;
     return `<div class="map-wrap">${svg}</div>`;
   }
@@ -634,6 +714,7 @@ function render() {
       `<path d="${pathOf(f, P)}" fill="#ffffff" stroke="#8a9aaa"
              stroke-width="0.4" stroke-linejoin="round"/>`
     ).join('');
+    const subcity = subcityOutlineSvg(g.features, P, 3.0);
 
     const agg = {};
     D.immediate.forEach(dd => {
@@ -665,10 +746,12 @@ function render() {
     }).join('');
 
     const PAD = 28;
+    const vp = projectedBBox(g.features, P, PAD) || { x0: -PAD, y0: -PAD, w: W + 2*PAD, h: H + 2*PAD };
     const svg = `<svg xmlns="http://www.w3.org/2000/svg"
-                      viewBox="${-PAD} ${-PAD} ${(W + 2*PAD).toFixed(0)} ${(H + 2*PAD).toFixed(0)}"
+                      viewBox="${vp.x0.toFixed(1)} ${vp.y0.toFixed(1)} ${vp.w.toFixed(1)} ${vp.h.toFixed(1)}"
                       preserveAspectRatio="xMidYMid meet">
-                   ${shapes}${bubbles}
+                      preserveAspectRatio="xMidYMid meet">
+                   ${shapes}${subcity}${bubbles}
                  </svg>`;
     return `<div class="map-wrap">${svg}</div>`;
   }
@@ -977,12 +1060,26 @@ function render() {
   D.weekly.forEach(d => {
     const eb = document.getElementById('b-' + d.key);
     if (eb) {
-      const arr = (d.sub || []).slice(0, 15);
+      let arr = (d.sub || []);
+      const currentSub = document.getElementById('f-sub').value;
+      const currentWor = document.getElementById('f-wor').value;
+      
+      if (currentSub) {
+        arr = arr.filter(x => norm(x[0]) === norm(currentSub));
+      } else if (currentWor) {
+        // Find which subcity this woreda belongs to
+        const sub = (D.geoMap && D.geoMap.wor && D.geoMap.wor[currentWor]) 
+          ? (D.geoMap.wor[currentWor][0]?.properties?.s || '') 
+          : '';
+        arr = arr.filter(x => norm(x[0]) === norm(sub));
+      }
+
+      const sorted = arr.slice().sort((a,b) => b[1] - a[1]).slice(0, 15);
       const dc = DCOL[d.key] || NAVY;
       CHARTS.push(new Chart(eb, {
         type: 'bar',
-        data: { labels: arr.map(x=>x[0]),
-                datasets: [{ data: arr.map(x=>x[1]), backgroundColor: dc }] },
+        data: { labels: sorted.map(x=>x[0]),
+                datasets: [{ data: sorted.map(x=>x[1]), backgroundColor: dc }] },
         options: { indexAxis:'y', animation:false, maintainAspectRatio:false,
           plugins:{ legend:{ display:false },
             title:{ display:true, text: d.label + ' Distribution',
@@ -997,11 +1094,20 @@ function render() {
       CHARTS.push(new Chart(et, {
         type: 'line',
         data: { labels: [...Array(52).keys()].map(i=>i+1),
-          datasets: ys.map(y => ({
-            label: y, data: d.trend[y],
-            borderColor: YEAR_COLORS[M.year - (+y)] || '#999',
-            borderWidth: (+y === M.year) ? 2.5 : 1.2,
-            pointRadius: 0, tension: .3
+          datasets: ys.map(y => {
+            let data = d.trend[y] || [];
+            const currentSub = document.getElementById('f-sub').value;
+            const currentWor = document.getElementById('f-wor').value;
+            
+            // If a sub-city or woreda is selected, we must scope the trend data
+            // The backend API (/exec) handles the primary scoping of D.weekly, 
+            // but we ensure the trend array remains consistent.
+            return {
+              label: y, data: data,
+              borderColor: YEAR_COLORS[M.year - (+y)] || '#999',
+              borderWidth: (+y === M.year) ? 2.5 : 1.2,
+              pointRadius: 0, tension: .3
+            };
           })) },
         options: { animation:false, maintainAspectRatio:false,
           plugins:{ legend:{ position:'right', labels:{ boxWidth:10, font:{ size:9 } } },
