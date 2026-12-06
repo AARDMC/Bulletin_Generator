@@ -322,6 +322,7 @@ const norm = s => String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const findD = k => (D.weekly||[]).concat(D.immediate||[]).find(d => d.key === k)
   || { total:0, fac:[], sub:[], wor:[], deaths:[], trend:{} };
 
+const TC_TARGET = 80;   // timeliness / completeness target (%): drives the chart reference line and the summary text
 const MAP_W = 400, MAP_PAD = 0.02, MAP_PCT = 0.01;
 
 function collectCoords(features) {
@@ -871,17 +872,7 @@ function render() {
     'No perinatal death review data available.';
 
   const NUMW = ['zero','one','two','three','four','five','six','seven','eight','nine','ten'];
-  const immPhrase = {
-    chemical_poisoning: n => `<b>${n}</b> case${n === 1 ? '' : 's'} of chemical poisoning`,
-    perinatal_death:    n => `<b>${n}</b> perinatal death${n === 1 ? '' : 's'}`,
-    measles:            n => `<b>${n}</b> suspected measles case${n === 1 ? '' : 's'}`,
-    rabies_exposure:    n => `<b>${n}</b> suspected human rabies exposure${n === 1 ? '' : 's'}`,
-    afp_polio:          n => `<b>${n}</b> suspected AFP/polio case${n === 1 ? '' : 's'}`
-  };
-  const immNone = {
-    chemical_poisoning: 'chemical poisoning', perinatal_death: 'perinatal death', measles: 'suspected measles',
-    rabies_exposure: 'suspected human rabies exposure', afp_polio: 'suspected AFP/polio'
-  };
+  const lbl = d => esc(String(d.label || d.key).toLowerCase());
   const immList  = D.immediate.filter(d => d.total).sort((a,b)=>b.total-a.total);
   const immZero  = D.immediate.filter(d => !d.total);
   const immTotal = D.immediate.reduce((a,d)=>a+d.total,0);
@@ -890,23 +881,31 @@ function render() {
   const nCat = D.immediate.length;
   const immediateSummary = immTotal
     ? `In Week ${M.week}${immWhere}, the surveillance system detected a total of <b>${immTotal}</b> case${immTotal === 1 ? '' : 's'} across ${NUMW[nCat] || nCat} priority categories. ` +
-      `Conditions requiring immediate public health action included ${joinAnd(immList.map(d => (immPhrase[d.key] ? immPhrase[d.key](d.total) : `<b>${d.total}</b> ${esc(d.label.toLowerCase())}`)))}` +
-      (immZero.length ? `, while no ${joinAnd(immZero.map(d => immNone[d.key] || esc(d.label.toLowerCase())))} ${immZero.length === 1 ? 'case was' : 'cases were'} reported` : '') + '. ' +
+      `Conditions requiring immediate public health action included ${joinAnd(immList.map(d => `<b>${d.total}</b> ${lbl(d)}`))}` +
+      (immZero.length ? `, while no ${joinAnd(immZero.map(lbl))} ${immZero.length === 1 ? 'was' : 'were'} reported` : '') + '. ' +
       ((D.maternal.ytd || D.perinatal.ytd)
         ? `Cumulatively, from week 1 to week ${M.week} of ${M.year}, ${D.maternal.ytd ? `<b>${D.maternal.ytd}</b> maternal death${D.maternal.ytd === 1 ? '' : 's'}` : ''}${D.maternal.ytd && D.perinatal.ytd ? ' and ' : ''}${D.perinatal.ytd ? `<b>${D.perinatal.ytd}</b> perinatal death${D.perinatal.ytd === 1 ? '' : 's'}` : ''} ${(D.maternal.ytd || 0) + (D.perinatal.ytd || 0) === 1 ? 'has' : 'have'} been recorded. ` : '') +
       `In response, public health measures such as active case search and contact tracing have been implemented to interrupt disease transmission and prevent further occurrence of cases.` +
       (M.cn30 ? ` In addition, ${M.cn30} case${M.cn30 === 1 ? ' was' : 's were'} reported within 30 minutes to the next level, and the signals were verified and are under monitoring.` : '')
-    : `In Week ${M.week}${immWhere}, the surveillance system detected no cases across the ${NUMW[nCat] || nCat} immediately reportable priority categories (${joinAnd(D.immediate.map(d => immNone[d.key] || esc(d.label.toLowerCase())))}). ` +
+    : `In Week ${M.week}${immWhere}, the surveillance system detected no cases across the ${NUMW[nCat] || nCat} immediately reportable priority categories (${joinAnd(D.immediate.map(lbl))}). ` +
       `Routine surveillance, active case search and community-based event monitoring continue so that any signal is detected, verified and acted on without delay.`;
 
-  const totalSig = D.cebs.reduce((a,r)=>a+r.n,0);
-  const totalVer = D.cebs.reduce((a,r)=>a+r.ver,0);
-  const cebsOnly  = (D.cebs.find(r => r.src === 'CEBS') || {}).n || 0;
-  const callCentre = (D.cebs.find(r => /Call/i.test(r.src)) || {}).n || 0;
+  const pc = (a, b) => b ? (Math.round(a / b * 1000) / 10) + '%' : '0%';
+  const EVD_MIN_ROWS = 5;   // keep the table structure visible even when few rows are supplied
+  const evdData = (D.evd || []).slice();
+  const evdList = evdData.concat(Array.from({ length: Math.max(0, EVD_MIN_ROWS - evdData.length) }, () => ({ country: '', cases: 0, deaths: 0, remark: '' })));
+  const evdCases = evdData.reduce((a, e) => a + (+e.cases || 0), 0), evdDeaths = evdData.reduce((a, e) => a + (+e.deaths || 0), 0);
+  const cg = D.cebsGrid || [];
+  const cgSrc = cg.map(sr => ({ label: sr.label,
+    n: sr.rows.reduce((a, r) => a + r.n, 0), ver: sr.rows.reduce((a, r) => a + r.ver, 0), not: sr.rows.reduce((a, r) => a + r.not, 0) }));
+  const totalSig = cgSrc.reduce((a, r) => a + r.n, 0);
+  const totalVer = cgSrc.reduce((a, r) => a + r.ver, 0);
+  const totalNot = cgSrc.reduce((a, r) => a + r.not, 0);
   const cebsSummary =
     `In Epidemiological Week ${M.week}, the surveillance system recorded a collective total of <b>${totalSig}</b> public health signals across the Addis Ababa City Administration. ` +
-    `A breakdown of detection channels shows <b>${cebsOnly}</b> signals captured through community structures (CEBS) and <b>${callCentre}</b> received via the 6406 call center. ` +
-    `A total of <b>${totalVer}</b> verified signals notified and under monitoring.`;
+    (cgSrc.length ? `A breakdown of detection channels shows ${joinAnd(cgSrc.map(r => `<b>${r.n}</b> signals from ${esc(r.label)}`))}. ` : '') +
+    `A total of <b>${totalVer}</b> signals were verified and <b>${totalNot}</b> notified. ` +
+    `Systematic verification is currently underway for all prioritized signals to ensure timely public health investigation and response.`;
 
   const scopeNote =
     (M.filtered ? `<div class="txt" style="margin:0 0 8px"><b>Scope:</b> ${esc(M.scope)}</div>` : '') +
@@ -935,17 +934,18 @@ function render() {
       <div class="col"><div class="subtitle" style="margin:0 0 2px">${tcSub}</div>
         <div class="ch"><canvas id="th"></canvas></div></div>`);
   const tcLow = (arr, k) => (arr || []).length ? arr.slice().sort((x, y) => x[k] - y[k])[0] : null;
+  const tcEg = ((D.tc.hosp && D.tc.hosp.length ? D.tc.hosp : []).map(x => x.f).filter(Boolean)).slice(0, 3);
   const tcLowT = tcLow(D.tc.fac, 't'), tcLowC = tcLow(D.tc.fac, 'c');
   const tcLvlWord = { 'Sub-cities': 'sub-city', 'Woredas': 'woreda', 'Facilities': 'facility', 'Hospitals': 'hospital' }[D.tc.level || 'Sub-cities'] || 'unit';
-  const tcPerf = (v, lbl) => v == null ? '' : (v >= 80 ? `${lbl} met` : `${lbl} fell below`);
+  const tcPerf = (v, lbl) => v == null ? '' : (v >= TC_TARGET ? `${lbl} met` : `${lbl} fell below`);
   const tcSummary = `<p class="txt"><b>Weekly Executive Summary – T&amp;C Performance</b> — During Epidemiological Week ${M.week}${M.filtered && M.scope ? ' in ' + esc(M.scope) : ''}, the surveillance system achieved <b>${D.tc.timeliness ?? '—'}%</b> timeliness and <b>${D.tc.completeness ?? '—'}%</b> completeness` +
     (D.tc.timeliness != null && D.tc.completeness != null
-      ? `; ` + ((D.tc.timeliness >= 80) === (D.tc.completeness >= 80) ? `both ${D.tc.timeliness >= 80 ? 'met' : 'fell below'}` : `${tcPerf(D.tc.timeliness, 'timeliness')} and ${tcPerf(D.tc.completeness, 'completeness')}`) + ` the 80% target shown as the green reference line on each chart.`
+      ? `; ` + ((D.tc.timeliness >= TC_TARGET) === (D.tc.completeness >= TC_TARGET) ? `both ${D.tc.timeliness >= TC_TARGET ? 'met' : 'fell below'}` : `${tcPerf(D.tc.timeliness, 'timeliness')} and ${tcPerf(D.tc.completeness, 'completeness')}`) + ` the ${TC_TARGET}% target shown as the green reference line on each chart.`
       : '.') +
-    (tcLowT && tcLowC && (tcLowT.t < 80 || tcLowC.c < 80)
+    (tcLowT && tcLowC && (tcLowT.t < TC_TARGET || tcLowC.c < TC_TARGET)
       ? ` The lowest timeliness was observed in <b>${esc(tcLowT.f)}</b> (${tcLowT.t}%) and the lowest completeness in <b>${esc(tcLowC.f)}</b> (${tcLowC.c}%) among ${tcLvlWord === 'facility' ? 'facilities' : tcLvlWord === 'sub-city' ? 'sub-cities' : tcLvlWord + 's'}; these should be followed up to improve reporting.`
       : '') +
-    ` To ensure reporting legibility, all charts utilize official standardized short names (e.g., Tikur Anbessa, St. Paulo's, Amanuel).</p>`;
+    ` To ensure reporting legibility, all charts utilize official standardized short names${tcEg.length ? ' (e.g., ' + tcEg.map(esc).join(', ') + ')' : ''}.</p>`;
   const immLegend = `<div class="txt lg" style="font-size:11px">
         <b>Case Count</b><br>
         ○ 1 &nbsp; ◯ 5 &nbsp; ⬤ 10+<br><br>
@@ -1050,28 +1050,31 @@ function render() {
   <div class="page">${hd('APHREM Weekly Epi Bulletin', 1)}
   <div class="body">
     <h2>Community and Event-Based Surveillance</h2>
-    <table>
+    <table class="cebs">
+      <tr><th colspan="5" style="text-align:center">Community and Event-Based Surveillance (CBES) - Week ${M.week}</th></tr>
       <tr><th>Source</th><th>Domain</th><th>Signals received, N</th><th>Verified, N(%)</th><th>Notified, N(%)</th></tr>
-      ${D.cebs.map(r => `<tr>
-        <td>${esc(r.src)}</td><td>${esc(r.dom)}</td><td><b>${r.n}</b></td>
-        <td>${r.ver} (${r.n?Math.round(r.ver/r.n*100):0}%)</td>
-        <td>${r.n} (${M.notifiedPct}%)</td>
-      </tr>`).join('')}
-      <tr class="sub"><td colspan="2">Total</td>
-        <td>${D.cebs.reduce((a,r)=>a+r.n,0)}</td>
-        <td>${D.cebs.reduce((a,r)=>a+r.ver,0)} (${totalSig?Math.round(totalVer/totalSig*100):0}%)</td>
-        <td>${totalSig} (${M.notifiedPct}%)</td></tr>
+      ${cg.map(sr => {
+        const sn = sr.rows.reduce((a, r) => a + r.n, 0), sv = sr.rows.reduce((a, r) => a + r.ver, 0), so = sr.rows.reduce((a, r) => a + r.not, 0);
+        return sr.rows.map((r, i) => `<tr>
+          ${i === 0 ? `<td rowspan="${sr.rows.length + 1}" style="text-align:center">${esc(sr.label)}</td>` : ''}
+          <td style="text-align:center">${esc(r.dom)}</td><td style="text-align:center">${r.n}</td>
+          <td style="text-align:center">${r.ver} (${pc(r.ver, r.n)})</td>
+          <td style="text-align:center">${r.not} (${pc(r.not, r.ver)})</td></tr>`).join('') +
+        `<tr class="sub"><td style="text-align:center">Subtotal</td><td style="text-align:center">${sn}</td>
+          <td style="text-align:center">${sv} (${pc(sv, sn)})</td><td style="text-align:center">${so} (${pc(so, sv)})</td></tr>`;
+      }).join('')}
+      <tr class="sub"><td colspan="2" style="text-align:center">Total</td><td style="text-align:center">${totalSig}</td>
+        <td style="text-align:center">${totalVer} (${pc(totalVer, totalSig)})</td>
+        <td style="text-align:center">${totalNot} (${pc(totalNot, totalVer)})</td></tr>
     </table>
 
-    <h2>Ebola virus disease update</h2>
+    <h2>EVD Media Scanning Report</h2>
     <table>
-      <tr><th>Country</th><th>Suspected Cases</th><th>Confirmed Cases</th><th>Deaths</th></tr>
-      ${D.evd.map(e => `<tr>
-        <td>${esc(e.country)}</td>
-        <td>${e.suspected ?? '—'}${e.asOf?' (as of '+esc(e.asOf)+')':''}</td>
-        <td>${e.cases}${e.asOf?' (as of '+esc(e.asOf)+')':''}</td>
-        <td>${e.deaths}${e.asOf?' (as of '+esc(e.asOf)+')':''}</td>
-      </tr>`).join('')}
+      <tr><th>Country</th><th>Confirmed Cases</th><th>Confirmed Deaths</th><th>CFR</th><th>Remark</th></tr>
+      ${evdList.map(e => `<tr><td>${esc(e.country) || '&nbsp;'}</td><td>${e.country ? e.cases : '&nbsp;'}</td><td>${e.country ? e.deaths : '&nbsp;'}</td>
+        <td>${e.country ? (e.cases ? (e.deaths / e.cases * 100).toFixed(1) + '%' : '-') : '&nbsp;'}</td><td>${esc(e.remark) || '&nbsp;'}</td></tr>`).join('')}
+      <tr class="sub"><td>Total</td><td>${evdCases}</td><td>${evdDeaths}</td>
+        <td>${evdCases ? (evdDeaths / evdCases * 100).toFixed(1) + '%' : '-'}</td><td></td></tr>
     </table>
 
     <h2>CBES Weekly Executive Summary</h2>
@@ -1129,8 +1132,8 @@ function render() {
           legend:{ labels:{ boxWidth:10, font:{ size:9 } } } },
         scales: {
           y:{ max:100, title:{ display:true, text:'Percentage (%)' }, ticks:{ stepSize:20 },
-              grid:{ color: ctx => ctx.tick.value === 80 ? '#49cd28' : '#e5e5e5',
-                     lineWidth: ctx => ctx.tick.value === 80 ? 2 : 1 } },
+              grid:{ color: ctx => ctx.tick.value === TC_TARGET ? '#49cd28' : '#e5e5e5',
+                     lineWidth: ctx => ctx.tick.value === TC_TARGET ? 2 : 1 } },
           x:{ title:{ display:true, text:xTitle }, ticks:{ font:{ size:7 } } } } }
     }));
   };
