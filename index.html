@@ -1606,7 +1606,9 @@ const EXP = {
       { type: ctx.pptx.charts.BAR, data: bars, options: { chartColors: ds.map(d => EXP.hex(d.backgroundColor)), barGrouping: 'clustered', barGapWidthPct: 60 } },
       { type: ctx.pptx.charts.LINE, data: line, options: { chartColors: ['49CD28'], lineSize: 2, lineDataSymbol: 'none' } }
     ], { ...base, valAxisMaxVal: 100, valAxisMinVal: 0, valAxisMajorUnit: 20, showLegend: true, legendPos: 't',
-      catAxisLabelRotate: 315, ...axT(sc.y, 'Val', 7), ...axT(sc.x, 'Cat', 7) });
+      catAxisLabelRotate: -90, catAxisLabelFrequency: 1, catAxisLabelPos: 'low',
+      catAxisLabelFontSize: labels.length > 14 ? 5 : labels.length > 8 ? 6 : 7,
+      ...axT(sc.y, 'Val', 7), ...axT(sc.x, 'Cat', 7) });
   },
 
   header(ctx, hd) {
