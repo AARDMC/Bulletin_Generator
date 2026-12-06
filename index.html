@@ -892,12 +892,10 @@ function render() {
     (M.historical ? `<div class="txt" style="margin:0 0 8px"><b>Source:</b> Historical summary (facility &amp; T&amp;C detail unavailable for this year).</div>` : '');
 
   const hasOutbreaks = (D.outbreaks && D.outbreaks.length > 0);
-  const outbreakMapBlock = hasOutbreaks
-    ? `${mapOutbreakSvg()}<div class="legend-row"><b>Disease Type:</b> ${outbreakLegend()}</div>`
-    : `<div class="txt ph" style="flex:1;display:flex;flex-direction:column;justify-content:center;padding:0 20px;text-align:center;background:#f3f8fc;border-radius:8px;border-left:4px solid var(--sky)">
-         <b style="font-size:15px;color:var(--navy)">No active outbreaks this week.</b>
-         <span>Continue routine surveillance and alert monitoring across all sub-cities.</span>
-       </div>`;
+  // The map is always drawn; with no outbreaks it simply shows the boundaries plus a note.
+  const outbreakMapBlock = `${mapOutbreakSvg()}` + (hasOutbreaks
+    ? `<div class="legend-row"><b>Disease Type:</b> ${outbreakLegend()}</div>`
+    : `<div class="legend-row" style="justify-content:center"><b style="color:var(--navy)">No active outbreaks this week.</b>&nbsp;Continue routine surveillance and alert monitoring.</div>`);
 
   const L = ORIENT === 'landscape';
   const kpisHtml = `<div class="kpis">
