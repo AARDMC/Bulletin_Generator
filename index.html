@@ -161,13 +161,15 @@ tr.sub td{background:var(--pale);font-weight:700}
 .contrib ul{padding-left:18px;margin:4px 0;font-size:13px;line-height:1.65}
 
 /* ============ CTA row ============ */
-.cta{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-top:40px;text-align:center}
-.cta .b{background:#e7f0f8;border-radius:8px;padding:20px 12px}
-.cta .b h3{margin:6px 0 8px;font-size:14px}
+.cta{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:40px;text-align:center}
+.cta .b{background:#e7f0f8;border-radius:8px;padding:18px 8px}
+.cta .b h3{margin:6px 0 8px;font-size:13px}
 .cta .b .btn{background:#fff;color:#2b7a9e;border:1px solid #cfe4f2;border-radius:16px;
-  padding:6px 18px;font-weight:700;text-decoration:none;display:inline-block;font-size:13px;
+  padding:6px 12px;font-weight:700;text-decoration:none;display:inline-block;font-size:12px;
   transition:background .12s}
 .cta .b .btn:hover{background:#f3faff}
+.cta .b .ico{display:flex;justify-content:center;margin-bottom:4px}
+.cta .b .ico svg{width:52px;height:52px;display:block}
 
 /* ============ Error overlay ============ */
 #err{display:none;position:fixed;left:0;right:0;bottom:0;background:#fee;color:#900;
@@ -314,6 +316,19 @@ const DCOL = {
   afp_polio:'#eab308', rabies_exposure:'#14b8a6', human_rabies:'#2563eb',
   relapsing_fever:'#9333ea'
 };
+
+/* ---- Call-to-action icons (inline SVG; colours are literal so the PPT export keeps them) ---- */
+const TELEGRAM_URL = 'https://t.me/AAPHREM_bot';
+const CTA_ICONS = {
+  feedback: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  mail:     '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
+  facebook: '<path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"/>',
+  telegram: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>'
+};
+const ctaIcon = k => `<div class="ico"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56" aria-hidden="true">
+  <circle cx="28" cy="28" r="28" fill="#123c73"/>
+  <g transform="translate(16 16) scale(1)" fill="none" stroke="#ffffff" stroke-width="2"
+     stroke-linecap="round" stroke-linejoin="round">${CTA_ICONS[k]}</g></svg></div>`;
 
 const esc  = s => String(s == null ? '' : s).replace(/[&<>"]/g, c =>
   ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -1098,19 +1113,24 @@ function render() {
 
     <div class="cta">
       <div class="b">
-        <div style="font-size:26px">💬</div>
+        ${ctaIcon('feedback')}
         <h3>Feedback? Let us know</h3>
         <a class="btn" href="${esc(D.people.feedbackUrl)}" target="_blank" rel="noopener">Submit feedback</a>
       </div>
       <div class="b">
-        <div style="font-size:26px">✉️</div>
+        ${ctaIcon('mail')}
         <h3>Join our mailing list</h3>
         <a class="btn" href="${esc(D.people.signupUrl)}" target="_blank" rel="noopener">Sign up</a>
       </div>
       <div class="b">
-        <div style="font-size:26px">📘</div>
+        ${ctaIcon('facebook')}
         <h3>Follow our Facebook</h3>
         <a class="btn" href="${esc(D.people.facebookUrl)}" target="_blank" rel="noopener">Follow us</a>
+      </div>
+      <div class="b">
+        ${ctaIcon('telegram')}
+        <h3>Chat with our Telegram bot</h3>
+        <a class="btn" href="${esc(D.people.telegramUrl || TELEGRAM_URL)}" target="_blank" rel="noopener">Open bot</a>
       </div>
     </div>
   </div>${foot(6)}</div>`;
@@ -1271,7 +1291,7 @@ function doExport(kind) {
 document.addEventListener('click', () => { const l = document.getElementById('xlist'); if (l) l.classList.remove('on'); });
 
 /* ==================================================================
- * NATIVE, EDITABLE PPT EXPORT (unchanged)
+ * NATIVE, EDITABLE PPT EXPORT
  * ================================================================== */
 const EXP = {
   rgbHex(c) {
@@ -1513,6 +1533,11 @@ const EXP = {
         Array.from(el.children).forEach(c => EXP.emit(ctx, c));
         return;
       }
+      if (el.matches('.ico')) {
+        const svg = el.querySelector('svg'), png = svg && ctx.maps.get(svg);
+        if (png) ctx.slide.addImage({ data: png, ...EXP.R(ctx, svg) });
+        return;
+      }
       if (EXP.inlineOnly(el)) return EXP.text(ctx, el);
       Array.from(el.children).forEach(c => EXP.emit(ctx, c));
     } catch (e) { showErr('PPT element skipped: ' + e.message); }
@@ -1563,7 +1588,7 @@ async function exportPPT() {
       const page = pages[i];
       await new Promise(r => requestAnimationFrame(() => r()));
       const maps = new Map();
-      for (const svg of page.querySelectorAll('.map-wrap svg')) {
+      for (const svg of page.querySelectorAll('.map-wrap svg, .ico svg')) {
         const b = svg.getBoundingClientRect();
         if (b.width > 0 && b.height > 0) maps.set(svg, await EXP.svgToPng(svg, b.width, b.height));
       }
