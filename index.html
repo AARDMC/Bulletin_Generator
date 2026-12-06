@@ -487,6 +487,14 @@ function joinList(arr) {
   if (arr.length === 2) return arr[0] + ' and ' + arr[1];
   return arr.slice(0, -1).join(', ') + ', and ' + arr[arr.length - 1];
 }
+/* Distribution level follows the applied filter: sub-cities → woredas → facilities */
+function distLevel_(d) {
+  const f = (D.options && D.options.filter) || {};
+  if (f.woreda && d.fac && d.fac.length) return { arr: d.fac, noun: 'facilities' };
+  if (f.subcity && !f.woreda && d.wor && d.wor.length) return { arr: d.wor, noun: 'woredas' };
+  if (f.woreda || f.subcity) return { arr: f.woreda ? d.fac : d.wor, noun: f.woreda ? 'facilities' : 'woredas' };
+  return { arr: d.sub || [], noun: 'sub-cities' };
+}
 function richNarrative(d, extraTxt, M) {
   const total = d.total || 0;
   if (!total) {
@@ -497,11 +505,12 @@ function richNarrative(d, extraTxt, M) {
   }
   const sentences = [];
   sentences.push(`A total of <b>${total.toLocaleString()}</b> case${total === 1 ? '' : 's'} of <b>${esc(d.label.toLowerCase())}</b> ${total === 1 ? 'was' : 'were'} reported during Week ${M.week} of ${M.year}.`);
-  if (d.sub && d.sub.length) {
-    const n = Math.min(3, d.sub.length);
-    const listed = d.sub.slice(0, n).map(x =>
+  const dl = distLevel_(d);
+  if (dl.arr && dl.arr.length) {
+    const n = Math.min(3, dl.arr.length);
+    const listed = dl.arr.slice(0, n).map(x =>
       `<b>${esc(x[0])}</b> (${x[1].toLocaleString()} case${x[1] === 1 ? '' : 's'}, ${Math.round(x[1]/total*100)}%)`);
-    sentences.push(`The burden was concentrated in ${joinList(listed)}` + (d.sub.length > n ? ', among other sub-cities.' : '.'));
+    sentences.push(`The burden was concentrated in ${joinList(listed)}` + (dl.arr.length > n ? ', among other ' + dl.noun + '.' : '.'));
   }
   const ty = (d.trend && d.trend[M.year]) || [];
   const ly = (d.trend && d.trend[M.year - 1]) || [];
@@ -891,10 +900,11 @@ function render() {
         <div class="subtitle">Descriptive Analysis (Uncoordinated Detection + Expert Verification)</div>
         ${outbreakMapBlock}`;
   const tcSub = 'Applied Official Standardized Short-Name Mapping';
+  const hideHosp = !!((D.options && D.options.filter) && (D.options.filter.subcity || D.options.filter.woreda));
   const tcCharts = `<div class="col"><div class="subtitle" style="margin:0 0 2px">${tcSub}</div>
-        <div class="ch"><canvas id="tc"></canvas></div></div>
+        <div class="ch"><canvas id="tc"></canvas></div></div>` + (hideHosp ? '' : `
       <div class="col"><div class="subtitle" style="margin:0 0 2px">${tcSub}</div>
-        <div class="ch"><canvas id="th"></canvas></div></div>`;
+        <div class="ch"><canvas id="th"></canvas></div></div>`);
   const tcSummary = `<p class="txt"><b>Weekly Executive Summary – T&amp;C Performance</b> — During Epidemiological Week ${M.week}, the surveillance system achieved <b>${D.tc.timeliness ?? '—'}%</b> timeliness and <b>${D.tc.completeness ?? '—'}%</b> completeness.</p>`;
   const immLegend = `<div class="txt lg" style="font-size:11px">
         <b>Case Count</b><br>
@@ -934,7 +944,7 @@ function render() {
     <ul class="bullets">${outbreakBullets()}</ul>
 
     <h2>Report Timeliness and Completeness</h2>
-    <div class="row grow" style="--b:230px;--m:150px">
+    <div class="row grow" style="--b:230px;--m:150px${hideHosp ? ';grid-template-columns:1fr' : ''}">
       ${tcCharts}
     </div>
     ${tcSummary}
@@ -1087,24 +1097,13 @@ function render() {
   const tcLvl = D.tc.level || 'Sub-cities';
   const tcTitle = { 'Sub-cities': 'District', 'Woredas': 'Woreda', 'Facilities': 'Facility' }[tcLvl] || 'District';
   tcc('#tc', D.tc.fac,  `${tcTitle} T&C: Week ${M.week}`, tcLvl);
-  tcc('#th', D.tc.hosp, `Hospital T&C: Week ${M.week}`, 'Hospitals');
+  if (!hideHosp) tcc('#th', D.tc.hosp, `Hospital T&C: Week ${M.week}`, 'Hospitals');
 
   D.weekly.forEach(d => {
     const eb = document.getElementById('b-' + d.key);
     if (eb) {
-      let arr = (d.sub || []);
-      const currentSub = document.getElementById('f-sub').value;
-      const currentWor = document.getElementById('f-wor').value;
-      
-      if (currentSub) {
-        arr = arr.filter(x => norm(x[0]) === norm(currentSub));
-      } else if (currentWor) {
-        // Find which subcity this woreda belongs to
-        const sub = (D.geoMap && D.geoMap.wor && D.geoMap.wor[currentWor]) 
-          ? (D.geoMap.wor[currentWor][0]?.properties?.s || '') 
-          : '';
-        arr = arr.filter(x => norm(x[0]) === norm(sub));
-      }
+      const dl = distLevel_(d);
+      const arr = dl.arr || [];
 
       const sorted = arr.slice().sort((a,b) => b[1] - a[1]).slice(0, 15);
       const dc = DCOL[d.key] || NAVY;
@@ -1114,7 +1113,7 @@ function render() {
                 datasets: [{ data: sorted.map(x=>x[1]), backgroundColor: dc }] },
         options: { indexAxis:'y', animation:false, maintainAspectRatio:false,
           plugins:{ legend:{ display:false },
-            title:{ display:true, text: d.label + ' Distribution',
+            title:{ display:true, text: d.label + ' Distribution' + (dl.noun === 'sub-cities' ? '' : ' by ' + ({ woredas: 'woreda', facilities: 'facility' }[dl.noun] || dl.noun)),
                     color:NAVY, font:{ size:12, weight:'bold' } } },
           scales: { x:{ title:{ display:true, text:'Number of cases' } },
                     y:{ ticks:{ font:{ size:8 } } } } }
