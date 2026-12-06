@@ -288,7 +288,20 @@ function callApi(year, week, sub, wor, refresh, assets) {
   const q = new URLSearchParams({ api: 1, year: year || 0, week: week || 0,
     subcity: sub || '', woreda: wor || '', refresh: refresh ? 1 : 0,
     assets: assets ? 1 : 0, token: API_TOKEN });
-  return fetch(API_URL + '?' + q.toString()).then(r => r.json());
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 150000);
+  return fetch(API_URL + '?' + q.toString(), { signal: ctl.signal })
+    .then(r => r.text())
+    .then(t => {
+      try { return JSON.parse(t); }
+      catch (e) { throw new Error('Server did not return JSON (deployment access / script error?): ' + t.replace(/<[^>]*>/g, ' ').trim().slice(0, 160)); }
+    })
+    .catch(e => {
+      if (e && e.name === 'AbortError')
+        throw new Error('No answer from Apps Script after 150 s. Run diagnoseSpeed() in the Apps Script editor to find the slow step.');
+      throw e;
+    })
+    .finally(() => clearTimeout(timer));
 }
 
 const CHARTS = [];
@@ -1096,19 +1109,14 @@ function render() {
         data: { labels: [...Array(52).keys()].map(i=>i+1),
           datasets: ys.map(y => {
             let data = d.trend[y] || [];
-            const currentSub = document.getElementById('f-sub').value;
-            const currentWor = document.getElementById('f-wor').value;
-            
-            // If a sub-city or woreda is selected, we must scope the trend data
-            // The backend API (/exec) handles the primary scoping of D.weekly, 
-            // but we ensure the trend array remains consistent.
+            // Scoping by sub-city / woreda is done server-side (histVal_ in Code.gs).
             return {
               label: y, data: data,
               borderColor: YEAR_COLORS[M.year - (+y)] || '#999',
               borderWidth: (+y === M.year) ? 2.5 : 1.2,
               pointRadius: 0, tension: .3
             };
-          })) },
+          }) },
         options: { animation:false, maintainAspectRatio:false,
           plugins:{ legend:{ position:'right', labels:{ boxWidth:10, font:{ size:9 } } },
             title:{ display:true, text: d.label + ' — Year-over-Year Trend',
