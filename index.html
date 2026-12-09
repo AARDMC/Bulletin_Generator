@@ -158,8 +158,8 @@ td{padding:6px;border:1px solid var(--line);text-align:center}
 tr.sub td{background:var(--pale);font-weight:700}
 
 /* ============ Footer ============ */
-.foot{flex:none;text-align:center;font-size:10px;color:#889;line-height:1.35;
-  padding:6px 16px 8px}
+.foot{flex:none;text-align:center;font-size:11px;font-weight:700;letter-spacing:.03em;color:#e8710a;line-height:1.35;
+  padding:6px 16px 8px;border-top:2px solid #f6a04d;margin:0 76px}
 
 /* ============ Legend ============ */
 .legend-row{display:flex;gap:12px;font-size:11px;flex-wrap:wrap;margin:6px 0 0;align-items:center}
@@ -202,7 +202,7 @@ body.landscape{--page-w:1280px;--page-h:719px}
 .l2 > *{min-height:0;min-width:0}
 .l2 .card:first-child{margin-top:0}
 .landscape .card{margin:6px 0;padding:6px 12px}
-.landscape .foot{padding:4px 16px 6px}
+.landscape .foot{padding:4px 16px 6px;margin:0 44px}
 .l3{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:minmax(0,1fr);gap:24px}
 .l3 > .blk{min-height:0;min-width:0}
 .l3 > .blk + .blk{margin-top:0}
@@ -763,7 +763,7 @@ function render() {
       <h1 data-edit="hd_${n}">${esc(t)}</h1>
       <small${sm ? '' : ' data-edit="hd_wk"'}>${sm ? '' : 'EPI WEEK '+M.week+'<br>'+esc(M.range)}</small>
     </div>`;
-  const foot = n => `<div class="foot" data-edit="foot_${n}">Addis Ababa City Administration Health Bureau · Epi Week ${M.week}/${M.year} · Page ${n}${ORIENT === 'landscape' ? ' · ' : '<br>'}Designed by: Addis Ababa City Data Management Center for Health</div>`;
+  const foot = n => `<div class="foot" data-edit="foot_${n}">AACAHB | AAPHREML . Designed by : AARDMC &nbsp;|&nbsp; Epi Week ${M.week}/${M.year}. Page ${n}</div>`;
 
   function mapScopeIdx_(g, gm) {
     // Indices of the woreda polygons to draw: selected woreda, else selected sub-city, else null (= all).
