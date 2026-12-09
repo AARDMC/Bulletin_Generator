@@ -758,12 +758,12 @@ function render() {
     ? '<i class="fl">– 0%</i>'
     : `<i class="${p>0?'up':'dn'}">${p>0?'▲':'▼'} ${Math.abs(p)}%</i>`;
 
-  const hd  = (t, sm) => `<div class="hd ${sm?'sm':''}">
+  const hd  = (t, sm, n) => `<div class="hd ${sm?'sm':''}">
       ${D.logo ? `<img src="${D.logo}" alt="logo">` : ''}
-      <h1>${esc(t)}</h1>
-      <small>${sm ? '' : 'EPI WEEK '+M.week+'<br>'+esc(M.range)}</small>
+      <h1 data-edit="hd_${n}">${esc(t)}</h1>
+      <small${sm ? '' : ' data-edit="hd_wk"'}>${sm ? '' : 'EPI WEEK '+M.week+'<br>'+esc(M.range)}</small>
     </div>`;
-  const foot = n => `<div class="foot">Addis Ababa City Administration Health Bureau · Epi Week ${M.week}/${M.year} · Page ${n}${ORIENT === 'landscape' ? ' · ' : '<br>'}Designed by: Addis Ababa City Data Management Center for Health</div>`;
+  const foot = n => `<div class="foot" data-edit="foot_${n}">Addis Ababa City Administration Health Bureau · Epi Week ${M.week}/${M.year} · Page ${n}${ORIENT === 'landscape' ? ' · ' : '<br>'}Designed by: Addis Ababa City Data Management Center for Health</div>`;
 
   function mapScopeIdx_(g, gm) {
     // Indices of the woreda polygons to draw: selected woreda, else selected sub-city, else null (= all).
@@ -972,20 +972,20 @@ function render() {
   const block = (d, extraTxt) => `<div class="blk">
     <div class="dis">
       ${ICONS[d.key] ? `<img src="${ICONS[d.key]}" style="width:42px;height:42px" alt="">` : ''}
-      <h2>${esc(d.label)}${d.key === 'severe_pneumonia_u5' ? ' in Under 5' : ''}</h2>
+      <h2 data-edit="bh_${d.key}">${esc(d.label)}${d.key === 'severe_pneumonia_u5' ? ' in Under 5' : ''}</h2>
     </div>
     <div class="row grow" style="${ORIENT === 'landscape' ? '--b:340px;--m:250px' : '--b:190px;--m:120px'}">
       <div class="ch"><canvas id="b-${d.key}"></canvas></div>
       <div class="ch"><canvas id="t-${d.key}"></canvas></div>
     </div>
-    <p class="txt">${richNarrative(d, extraTxt, M)}</p>
+    <p class="txt" data-edit="bn_${d.key}">${richNarrative(d, extraTxt, M)}</p>
   </div>`;
 
   const cardImmediate = d => {
     const narrative = d.narrative || immediateNarrative(d, M);
     return `<div class="card">
       ${ICONS[d.key] ? `<img src="${ICONS[d.key]}" alt="">` : ''}
-      <div><h3>${esc(d.label)}</h3><div class="txt">${narrative}</div></div>
+      <div><h3 data-edit="ch_${d.key}">${esc(d.label)}</h3><div class="txt" data-edit="cn_${d.key}">${narrative}</div></div>
     </div>`;
   };
 
@@ -1035,8 +1035,8 @@ function render() {
     `Systematic verification is currently underway for all prioritized signals to ensure timely public health investigation and response.`;
 
   const scopeNote =
-    (M.filtered ? `<div class="txt" style="margin:0 0 8px"><b>Scope:</b> ${esc(M.scope)}</div>` : '') +
-    (M.historical ? `<div class="txt" style="margin:0 0 8px"><b>Source:</b> Historical summary (facility &amp; T&amp;C detail unavailable for this year).</div>` : '');
+    (M.filtered ? `<div class="txt" data-edit="scope_note" style="margin:0 0 8px"><b>Scope:</b> ${esc(M.scope)}</div>` : '') +
+    (M.historical ? `<div class="txt" data-edit="src_note" style="margin:0 0 8px"><b>Source:</b> Historical summary (facility &amp; T&amp;C detail unavailable for this year).</div>` : '');
 
   const hasOutbreaks = (D.outbreaks && D.outbreaks.length > 0);
   // The map is always drawn; with no outbreaks it simply shows the boundaries plus a note.
@@ -1046,13 +1046,13 @@ function render() {
 
   const L = ORIENT === 'landscape';
   const kpisHtml = `<div class="kpis">
-      <div class="kpi">${arrow(D.kpi.consult.pct)}<b>${D.kpi.consult.v.toLocaleString()}</b><span>Total Consultations</span></div>
-      <div class="kpi">${arrow(D.kpi.alerts.pct)}<b data-edit="kpi_alerts">${D.kpi.alerts.v}</b><span>Alerts Triggered</span></div>
-      <div class="kpi">${arrow(D.kpi.cebs.pct)}<b>${D.kpi.cebs.v}</b><span>CEBS Signals</span></div>
-      <div class="kpi"><i class="fl">Active</i><b data-edit="kpi_outbreaks">${D.kpi.outbreaks.v}</b><span>Active Outbreaks</span></div>
+      <div class="kpi">${arrow(D.kpi.consult.pct)}<b data-edit="kpi_consult">${D.kpi.consult.v.toLocaleString()}</b><span data-edit="kpi_l1">Total Consultations</span></div>
+      <div class="kpi">${arrow(D.kpi.alerts.pct)}<b data-edit="kpi_alerts">${D.kpi.alerts.v}</b><span data-edit="kpi_l2">Alerts Triggered</span></div>
+      <div class="kpi">${arrow(D.kpi.cebs.pct)}<b data-edit="kpi_cebs">${D.kpi.cebs.v}</b><span data-edit="kpi_l3">CEBS Signals</span></div>
+      <div class="kpi"><i class="fl">Active</i><b data-edit="kpi_outbreaks">${D.kpi.outbreaks.v}</b><span data-edit="kpi_l4">Active Outbreaks</span></div>
     </div>`;
-  const outbreakCol = `<h2 style="color:var(--red);font-size:12px;text-align:center;margin:0 0 6px">Verified Outbreak Spot Map – Week ${M.week}</h2>
-        <div class="subtitle">Descriptive Analysis (Uncoordinated Detection + Expert Verification)</div>
+  const outbreakCol = `<h2 data-edit="map1_h" style="color:var(--red);font-size:12px;text-align:center;margin:0 0 6px">Verified Outbreak Spot Map – Week ${M.week}</h2>
+        <div class="subtitle" data-edit="map1_sub">Descriptive Analysis (Uncoordinated Detection + Expert Verification)</div>
         ${outbreakMapBlock}`;
   const tcSub = 'Applied Official Standardized Short-Name Mapping';
   const hideHosp = !!(activeFilter_().subcity || activeFilter_().woreda);
@@ -1081,7 +1081,7 @@ function render() {
       </div>`;
 
   const page1 = L
-  ? `<div class="page">${hd('AACAHB Weekly Epidemiological Bulletin')}
+  ? `<div class="page">${hd('AACAHB Weekly Epidemiological Bulletin', 0, 1)}
   <div class="body">
     ${scopeNote}
     ${kpisHtml}
@@ -1089,15 +1089,15 @@ function render() {
       <div class="col">${outbreakCol}</div>
       <div class="col">
         <div class="txt" style="font-size:14px"><b>Weekly Alert:</b> <span data-edit="weekly_alert">${weeklyAlertTxt}</span></div>
-        <h2>Weekly Outbreak Executive Summary</h2>
+        <h2 data-edit="h_out">Weekly Outbreak Executive Summary</h2>
         <ul class="bullets" data-edit="outbreak_summary">${outbreakBullets()}</ul>
       </div>
-      <h2>Report Timeliness and Completeness</h2>
+      <h2 data-edit="h_tc">Report Timeliness and Completeness</h2>
       ${tcCharts}
     </div>
     ${tcSummary}
   </div>${foot(1)}</div>`
-  : `<div class="page">${hd('AACAHB Weekly Epidemiological Bulletin')}
+  : `<div class="page">${hd('AACAHB Weekly Epidemiological Bulletin', 0, 1)}
   <div class="body">
     ${scopeNote}
     ${kpisHtml}
@@ -1107,10 +1107,10 @@ function render() {
       <div class="txt" style="font-size:14px;padding-top:30px"><b>Weekly Alert:</b> <span data-edit="weekly_alert">${weeklyAlertTxt}</span></div>
     </div>
 
-    <h2>Weekly Outbreak Executive Summary</h2>
+    <h2 data-edit="h_out">Weekly Outbreak Executive Summary</h2>
     <ul class="bullets" data-edit="outbreak_summary">${outbreakBullets()}</ul>
 
-    <h2>Report Timeliness and Completeness</h2>
+    <h2 data-edit="h_tc">Report Timeliness and Completeness</h2>
     <div class="row grow" style="--b:230px;--m:150px${hideHosp ? ';grid-template-columns:1fr' : ''}">
       ${tcCharts}
     </div>
@@ -1118,131 +1118,131 @@ function render() {
   </div>${foot(1)}</div>`;
 
   const page2 = L
-  ? `<div class="page">${hd('Immediately Reportable Diseases', 1)}
+  ? `<div class="page">${hd('Immediately Reportable Diseases', 1, 2)}
   <div class="body">
     <div class="l2 grow" style="--b:560px;--m:420px">
       <div class="col">${D.immediate.map(cardImmediate).join('')}</div>
       <div class="col">
-        <h2 style="margin-top:0">Maternal death review</h2>
-        <p class="txt" style="margin:0">${matTxt}</p>
-        <h2>Perinatal death review</h2>
-        <p class="txt" style="margin:0">${perTxt}</p>
-        <h2 style="color:var(--red);font-size:12px;text-align:center;margin:10px 0 4px">Immediately Notifiable Diseases – Week ${M.week}</h2>
-        <div class="subtitle">Spatial Outbreak (Forensic Clinical Synchronisation)</div>
+        <h2 data-edit="mat_h" style="margin-top:0">Maternal death review</h2>
+        <p class="txt" data-edit="mat_txt" style="margin:0">${matTxt}</p>
+        <h2 data-edit="per_h">Perinatal death review</h2>
+        <p class="txt" data-edit="per_txt" style="margin:0">${perTxt}</p>
+        <h2 data-edit="map2_h" style="color:var(--red);font-size:12px;text-align:center;margin:10px 0 4px">Immediately Notifiable Diseases – Week ${M.week}</h2>
+        <div class="subtitle" data-edit="map2_sub">Spatial Outbreak (Forensic Clinical Synchronisation)</div>
         <div class="row grow" style="grid-template-columns:2fr 1fr;--b:230px;--m:150px">
           <div class="col">${mapImmediateSvg()}</div>
           ${immLegend}
         </div>
-        <h2>Summary</h2>
+        <h2 data-edit="imm_h">Summary</h2>
         <p class="txt" style="margin:0" data-edit="imm_summary">${immediateSummary}</p>
       </div>
     </div>
   </div>${foot(2)}</div>`
-  : `<div class="page">${hd('Immediately Reportable Diseases', 1)}
+  : `<div class="page">${hd('Immediately Reportable Diseases', 1, 2)}
   <div class="body">
     ${D.immediate.map(cardImmediate).join('')}
 
-    <h2 style="margin-top:10px">Maternal death review</h2>
-    <p class="txt" style="margin:0">${matTxt}</p>
+    <h2 data-edit="mat_h" style="margin-top:10px">Maternal death review</h2>
+    <p class="txt" data-edit="mat_txt" style="margin:0">${matTxt}</p>
 
-    <h2>Perinatal death review</h2>
-    <p class="txt" style="margin:0">${perTxt}</p>
+    <h2 data-edit="per_h">Perinatal death review</h2>
+    <p class="txt" data-edit="per_txt" style="margin:0">${perTxt}</p>
 
-    <h2 style="color:var(--red);font-size:12px;text-align:center;margin:14px 0 4px">Immediately Notifiable Diseases – Week ${M.week}</h2>
-    <div class="subtitle">Spatial Outbreak (Forensic Clinical Synchronisation)</div>
+    <h2 data-edit="map2_h" style="color:var(--red);font-size:12px;text-align:center;margin:14px 0 4px">Immediately Notifiable Diseases – Week ${M.week}</h2>
+    <div class="subtitle" data-edit="map2_sub">Spatial Outbreak (Forensic Clinical Synchronisation)</div>
     <div class="row grow" style="grid-template-columns:2fr 1fr;--b:280px;--m:170px">
       <div class="col">${mapImmediateSvg()}</div>
       ${immLegend}
     </div>
 
-    <h2>Summary</h2>
+    <h2 data-edit="imm_h">Summary</h2>
     <p class="txt" style="margin:0" data-edit="imm_summary">${immediateSummary}</p>
   </div>${foot(2)}</div>`;
 
   const W3o = L ? '<div class="l3 grow" style="--b:560px;--m:420px">' : '', W3c = L ? '</div>' : '';
   let h = page1 + page2 + `
 
-  <div class="page">${hd('Weekly Reportable Diseases', 1)}
+  <div class="page">${hd('Weekly Reportable Diseases', 1, 3)}
   <div class="body">
     ${W3o}${block(ma, `By species: <b>P. vivax ${D.malaria.pv}</b>, <b>P. falciparum ${D.malaria.pf}</b>, and <b>mixed ${D.malaria.mx}</b>. Slide positivity among suspected fever cases was <b>${D.malaria.pos ?? '—'}%</b>.`)}
     ${block(findD('diarrhea_u5'), 'Diarrhea in children under five reflects ongoing water, sanitation and hygiene (WASH) risks; reinforce case management, community awareness and oral rehydration therapy, especially during the rainy season.')}${W3c}
   </div>${foot(3)}</div>
 
-  <div class="page">${hd('Weekly Reportable Diseases', 1)}
+  <div class="page">${hd('Weekly Reportable Diseases', 1, 4)}
   <div class="body">
     ${W3o}${block(pn, 'The trend typically rises with cooler temperatures, rainfall and indoor crowding, favouring respiratory-virus transmission. Strengthen influenza surveillance and case management protocols over the coming weeks.')}
     ${block(rf, 'Relapsing fever cases require source investigation — typically tick or louse exposure — and vector control measures at the affected sites to interrupt transmission.')}${W3c}
   </div>${foot(4)}</div>
 
-  <div class="page">${hd('APHREM Weekly Epi Bulletin', 1)}
+  <div class="page">${hd('APHREM Weekly Epi Bulletin', 1, 5)}
   <div class="body">
-    <h2>Community and Event-Based Surveillance</h2>
+    <h2 data-edit="h_cebs">Community and Event-Based Surveillance</h2>
     <table class="cebs">
-      <tr><th colspan="5" style="text-align:center">Community and Event-Based Surveillance (CBES) - Week ${M.week}</th></tr>
-      <tr><th>Source</th><th>Domain</th><th>Signals received, N</th><th>Verified, N(%)</th><th>Notified, N(%)</th></tr>
-      ${cg.map(sr => {
+      <tr><th colspan="5" data-edit="cb_title" style="text-align:center">Community and Event-Based Surveillance (CBES) - Week ${M.week}</th></tr>
+      <tr><th data-edit="cb_th0">Source</th><th data-edit="cb_th1">Domain</th><th data-edit="cb_th2">Signals received, N</th><th data-edit="cb_th3">Verified, N(%)</th><th data-edit="cb_th4">Notified, N(%)</th></tr>
+      ${cg.map((sr, si) => {
         const sn = sr.rows.reduce((a, r) => a + r.n, 0), sv = sr.rows.reduce((a, r) => a + r.ver, 0), so = sr.rows.reduce((a, r) => a + r.not, 0);
         return sr.rows.map((r, i) => `<tr>
-          ${i === 0 ? `<td rowspan="${sr.rows.length + 1}" style="text-align:center">${esc(sr.label)}</td>` : ''}
-          <td style="text-align:center">${esc(r.dom)}</td><td style="text-align:center">${r.n}</td>
-          <td style="text-align:center">${r.ver} (${pc(r.ver, r.n)})</td>
-          <td style="text-align:center">${r.not} (${pc(r.not, r.ver)})</td></tr>`).join('') +
-        `<tr class="sub"><td style="text-align:center">Subtotal</td><td style="text-align:center">${sn}</td>
-          <td style="text-align:center">${sv} (${pc(sv, sn)})</td><td style="text-align:center">${so} (${pc(so, sv)})</td></tr>`;
+          ${i === 0 ? `<td rowspan="${sr.rows.length + 1}" data-edit="cb_${si}_src" style="text-align:center">${esc(sr.label)}</td>` : ''}
+          <td data-edit="cb_${si}_${i}_a" style="text-align:center">${esc(r.dom)}</td><td data-edit="cb_${si}_${i}_b" style="text-align:center">${r.n}</td>
+          <td data-edit="cb_${si}_${i}_c" style="text-align:center">${r.ver} (${pc(r.ver, r.n)})</td>
+          <td data-edit="cb_${si}_${i}_d" style="text-align:center">${r.not} (${pc(r.not, r.ver)})</td></tr>`).join('') +
+        `<tr class="sub"><td data-edit="cb_${si}_sa" style="text-align:center">Subtotal</td><td data-edit="cb_${si}_sb" style="text-align:center">${sn}</td>
+          <td data-edit="cb_${si}_sc" style="text-align:center">${sv} (${pc(sv, sn)})</td><td data-edit="cb_${si}_sd" style="text-align:center">${so} (${pc(so, sv)})</td></tr>`;
       }).join('')}
-      <tr class="sub"><td colspan="2" style="text-align:center">Total</td><td style="text-align:center">${totalSig}</td>
-        <td style="text-align:center">${totalVer} (${pc(totalVer, totalSig)})</td>
-        <td style="text-align:center">${totalNot} (${pc(totalNot, totalVer)})</td></tr>
+      <tr class="sub"><td colspan="2" data-edit="cb_ta" style="text-align:center">Total</td><td data-edit="cb_tb" style="text-align:center">${totalSig}</td>
+        <td data-edit="cb_tc" style="text-align:center">${totalVer} (${pc(totalVer, totalSig)})</td>
+        <td data-edit="cb_td" style="text-align:center">${totalNot} (${pc(totalNot, totalVer)})</td></tr>
     </table>
 
-    <h2>EVD Media Scanning Report</h2>
+    <h2 data-edit="h_evd">EVD Media Scanning Report</h2>
     <table>
-      <tr><th>Country</th><th>Confirmed Cases</th><th>Confirmed Deaths</th><th>CFR</th><th>Remark</th></tr>
-      ${evdList.map(e => { const has = e.country && e.cases != null;
-        return `<tr><td>${esc(e.country) || '&nbsp;'}</td><td>${has ? e.cases.toLocaleString() : (e.country ? '—' : '&nbsp;')}</td><td>${has && e.deaths != null ? e.deaths.toLocaleString() : (e.country ? '—' : '&nbsp;')}</td>
-        <td>${has && e.deaths != null ? (e.cases ? (e.deaths / e.cases * 100).toFixed(1) + '%' : '-') : (e.country ? '—' : '&nbsp;')}</td><td>${esc(e.remark) || '&nbsp;'}</td></tr>`; }).join('')}
-      <tr class="sub"><td>Total</td><td>${evdCases}</td><td>${evdDeaths}</td>
-        <td>${evdCases ? (evdDeaths / evdCases * 100).toFixed(1) + '%' : '-'}</td><td></td></tr>
+      <tr><th data-edit="ev_th0">Country</th><th data-edit="ev_th1">Confirmed Cases</th><th data-edit="ev_th2">Confirmed Deaths</th><th data-edit="ev_th3">CFR</th><th data-edit="ev_th4">Remark</th></tr>
+      ${evdList.map((e, ei) => { const has = e.country && e.cases != null;
+        return `<tr><td data-edit="ev_${ei}_0">${esc(e.country) || '&nbsp;'}</td><td data-edit="ev_${ei}_1">${has ? e.cases.toLocaleString() : (e.country ? '—' : '&nbsp;')}</td><td data-edit="ev_${ei}_2">${has && e.deaths != null ? e.deaths.toLocaleString() : (e.country ? '—' : '&nbsp;')}</td>
+        <td data-edit="ev_${ei}_3">${has && e.deaths != null ? (e.cases ? (e.deaths / e.cases * 100).toFixed(1) + '%' : '-') : (e.country ? '—' : '&nbsp;')}</td><td data-edit="ev_${ei}_4">${esc(e.remark) || '&nbsp;'}</td></tr>`; }).join('')}
+      <tr class="sub"><td data-edit="ev_t0">Total</td><td data-edit="ev_t1">${evdCases}</td><td data-edit="ev_t2">${evdDeaths}</td>
+        <td data-edit="ev_t3">${evdCases ? (evdDeaths / evdCases * 100).toFixed(1) + '%' : '-'}</td><td data-edit="ev_t4"></td></tr>
     </table>
-    ${D.evdMeta && D.evdMeta.asOf ? `<div class="txt" style="font-size:10px;margin:2px 0 0">Source: ${esc(D.evdMeta.source)} · as of ${esc(D.evdMeta.asOf)}</div>` : ''}
+    ${D.evdMeta && D.evdMeta.asOf ? `<div class="txt" data-edit="evd_src" style="font-size:10px;margin:2px 0 0">Source: ${esc(D.evdMeta.source)} · as of ${esc(D.evdMeta.asOf)}</div>` : ''}
 
-    <h2>CBES Weekly Executive Summary</h2>
-    <p class="txt" style="margin:0">${cebsSummary}</p>
+    <h2 data-edit="h_cebsum">CBES Weekly Executive Summary</h2>
+    <p class="txt" data-edit="cebs_sum" style="margin:0">${cebsSummary}</p>
   </div>${foot(5)}</div>
 
-  <div class="page">${hd('Contributors and Data Sources', 1)}
+  <div class="page">${hd('Contributors and Data Sources', 1, 6)}
   <div class="body">
     <div class="contrib" style="margin-top:0">
       <div style="flex:1">
-        <h2 style="margin-top:0">Contributors</h2>
-        <ul>${CONTRIBUTORS.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+        <h2 data-edit="c_h" style="margin-top:0">Contributors</h2>
+        <ul>${CONTRIBUTORS.map((x, i) => `<li data-edit="con_${i}">${esc(x)}</li>`).join('')}</ul>
       </div>
       <div style="flex:1">
-        <h2 style="margin-top:0">Data Sources</h2>
-        <ol>${DATA_SOURCES.map(x => `<li>${esc(x)}</li>`).join('')}</ol>
+        <h2 data-edit="d_h" style="margin-top:0">Data Sources</h2>
+        <ol>${DATA_SOURCES.map((x, i) => `<li data-edit="ds_${i}">${esc(x)}</li>`).join('')}</ol>
       </div>
     </div>
 
     <div class="cta">
       <div class="b">
         ${ctaIcon('feedback')}
-        <h3>Feedback? Let us know</h3>
-        <a class="btn" href="${FEEDBACK_URL}" target="_blank" rel="noopener">Submit feedback</a>
+        <h3 data-edit="cta_h0">Feedback? Let us know</h3>
+        <a class="btn" data-edit="cta_b0" href="${FEEDBACK_URL}" target="_blank" rel="noopener">Submit feedback</a>
       </div>
       <div class="b">
         ${ctaIcon('mail')}
-        <h3>Join our mailing list</h3>
-        <a class="btn" href="${MAILING_URL}" target="_blank" rel="noopener">Sign up</a>
+        <h3 data-edit="cta_h1">Join our mailing list</h3>
+        <a class="btn" data-edit="cta_b1" href="${MAILING_URL}" target="_blank" rel="noopener">Sign up</a>
       </div>
       <div class="b">
         ${ctaIcon('facebook')}
-        <h3>Follow our Facebook</h3>
-        <a class="btn" href="${esc(D.people.facebookUrl)}" target="_blank" rel="noopener">Follow us</a>
+        <h3 data-edit="cta_h2">Follow our Facebook</h3>
+        <a class="btn" data-edit="cta_b2" href="${esc(D.people.facebookUrl)}" target="_blank" rel="noopener">Follow us</a>
       </div>
       <div class="b">
         ${ctaIcon('telegram')}
-        <h3>Chat with our Telegram bot</h3>
-        <a class="btn" href="${esc(D.people.telegramUrl || TELEGRAM_URL)}" target="_blank" rel="noopener">Open bot</a>
+        <h3 data-edit="cta_h3">Chat with our Telegram bot</h3>
+        <a class="btn" data-edit="cta_b3" href="${esc(D.people.telegramUrl || TELEGRAM_URL)}" target="_blank" rel="noopener">Open bot</a>
       </div>
     </div>
   </div>${foot(6)}</div>`;
@@ -1286,7 +1286,7 @@ function render() {
       const arr = dl.arr || [];
 
       const sorted = arr.slice().sort((a,b) => b[1] - a[1]).slice(0, 15);
-      const dc = DCOL[d.key] || NAVY;
+      const dc = NAVY;   // every weekly bar chart uses the same colour
       CHARTS.push(new Chart(eb, {
         type: 'bar',
         data: { labels: sorted.map(x=>x[0]),
