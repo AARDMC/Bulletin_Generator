@@ -208,6 +208,48 @@ body.landscape{--page-w:1280px;--page-h:719px}
 .l3 > .blk + .blk{margin-top:0}
 .l3 .row.grow{grid-template-columns:1fr;grid-template-rows:repeat(2,minmax(0,1fr));gap:8px}
 
+/* ============ Disease Switch (filter) ============ */
+.filters .fg{font-size:11px;display:flex;flex-direction:column;gap:3px;color:#dbe7f5;
+  letter-spacing:.02em;text-transform:uppercase;position:relative}
+.filters #f-dis{background:#fff;color:var(--ink);border-radius:4px;padding:6px 10px;font-weight:400;
+  font-size:12.5px;text-align:left;min-width:190px;text-transform:none;letter-spacing:0}
+.filters #f-dis.on{background:#f2b84b;color:var(--navy);font-weight:700}
+.dpanel{display:none;position:absolute;left:0;top:100%;margin-top:4px;width:380px;max-height:70vh;overflow:auto;
+  background:#fff;color:var(--ink);border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.28);padding:8px 12px 10px;
+  z-index:40;text-transform:none;letter-spacing:0;font-size:12.5px}
+.dpanel.on{display:block}
+.dpanel .dh{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--navy)}
+.dpanel .dh button{padding:3px 10px;font-size:11px}
+.dpanel .dnote{font-size:11px;color:var(--muted);margin:2px 0 4px}
+.dpanel h4{margin:8px 0 3px;font-size:12px;color:var(--navy);border-bottom:1px solid var(--pale);padding-bottom:2px}
+.filters .dpanel label{display:flex;flex-direction:row;align-items:flex-start;gap:6px;text-transform:none;
+  font-size:12.5px;color:var(--ink);letter-spacing:0;padding:2px 0;cursor:pointer}
+.dpanel label input{margin:2px 0 0;flex:none}
+.dpanel label small{color:var(--muted)}
+
+/* ============ Disease Switch: replacement layout (more or fewer diseases inside the fixed page) ============ */
+.lg{text-align:left}
+.cards-grid{display:grid;grid-template-columns:1fr 1fr;column-gap:10px}
+.cards-grid > .card{min-width:0}
+.card.sm{margin:4px 0;padding:5px 8px;gap:8px;align-items:center}
+.card.sm img{width:26px;height:26px;flex:0 0 26px}
+.card.sm h3{font-size:11px;margin:0}
+.card.sm .txt{font-size:11px;line-height:1.3;text-align:left}
+.card.xs{margin:2px 0;padding:3px 8px;gap:6px}
+.card.xs img{width:18px;height:18px;flex:0 0 18px}
+.card.xs > div{display:flex;justify-content:space-between;gap:6px;width:100%;align-items:baseline}
+.card.xs h3{font-size:10px}
+.card.xs .txt{font-size:10px;line-height:1.2;white-space:nowrap}
+.blk.t1 .dis h2{font-size:17px}.blk.t1 .txt{font-size:12px;line-height:1.4}
+.blk.t2 .dis h2{font-size:15px}.blk.t2 .txt{font-size:11px;line-height:1.35}
+.blk.t3 .dis h2{font-size:13px}.blk.t3 .txt{font-size:10.5px;line-height:1.3}
+.blk.t4 .dis h2{font-size:11px}.blk.t4 .txt{font-size:10px;line-height:1.25}
+.blk.t1 > p.txt,.blk.t2 > p.txt,.blk.t3 > p.txt,.blk.t4 > p.txt{margin-top:3px}
+.blk.t1 + .blk,.blk.t2 + .blk{margin-top:8px}
+.blk.t3 + .blk,.blk.t4 + .blk{margin-top:4px}
+.l3.m{row-gap:10px}
+.l3.m .row.grow{grid-template-columns:1fr 1fr;grid-template-rows:minmax(0,1fr);gap:10px}
+
 /* ============ Print ============ */
 @media print{
   html,body{background:#fff;margin:0;padding:0;height:auto}
@@ -228,6 +270,10 @@ body.landscape{--page-w:1280px;--page-h:719px}
   <label>Woreda<select id="f-wor" aria-label="Woreda filter"></select></label>
   <label>Year<select id="f-year" onchange="onYearChange()" aria-label="Year filter"></select></label>
   <label>Epi Week<select id="f-week" aria-label="Epi week filter"></select></label>
+  <div class="fg"><span>Disease Switch</span>
+    <button type="button" id="f-dis" onclick="toggleDis(event)" aria-haspopup="true">Default (no selection)</button>
+    <div class="dpanel" id="dis-panel" onclick="event.stopPropagation()"></div>
+  </div>
   <label>Layout<select id="f-orient" onchange="setOrientation(this.value)" aria-label="Page layout">
     <option value="landscape">Landscape</option>
     <option value="portrait">Portrait</option>
@@ -257,7 +303,7 @@ body.landscape{--page-w:1280px;--page-h:719px}
 <script>
 'use strict';
 
-const PAGE_COUNT = 6;
+let PAGE_COUNT = 6;   // set in render(): 4 fixed pages + 0-2 weekly-disease pages (never more than 6)
 
 const showErr = m => {
   const e = document.getElementById('err');
@@ -314,10 +360,10 @@ let EDITING = false, MAN = {};
 applyOrientation_();
 const API_URL = 'https://script.google.com/macros/s/AKfycbzU3FOnIGWIbIpQavnfJY6S10QfuHpCGFob_4IfJXDawjA_tnIOD4mahAAGi13LIiYN/exec';
 const API_TOKEN = 'xcvpddanieldamtew091101getahunhilu';   // same value as the API_TOKEN script property, or leave empty
-function callApi(year, week, sub, wor, refresh, assets) {
+function callApi(year, week, sub, wor, refresh, assets, diseases) {
   const q = new URLSearchParams({ api: 1, year: year || 0, week: week || 0,
     subcity: sub || '', woreda: wor || '', refresh: refresh ? 1 : 0,
-    assets: assets ? 1 : 0, token: API_TOKEN });
+    assets: assets ? 1 : 0, diseases: diseases || '', token: API_TOKEN });
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 150000);
   return fetch(API_URL + '?' + q.toString(), { signal: ctl.signal })
@@ -375,6 +421,15 @@ const norm = s => String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const findD = k => (D.weekly||[]).concat(D.immediate||[]).find(d => d.key === k)
   || { total:0, fac:[], sub:[], wor:[], deaths:[], trend:{} };
 
+/* Colour for a disease marker: fixed colours for the original diseases, a stable palette colour for the rest. */
+const DPAL = ['#0e7490','#b45309','#be185d','#4d7c0f','#7c3aed','#0369a1','#a16207','#047857','#c2410c','#6d28d9',
+  '#0f766e','#9f1239','#1d4ed8','#65a30d','#b91c1c','#7e22ce','#0891b2','#a21caf','#15803d','#ca8a04'];
+const dcol = k => {
+  if (DCOL[k]) return DCOL[k];
+  let h = 0; for (let i = 0; i < String(k).length; i++) h = (h * 31 + String(k).charCodeAt(i)) | 0;
+  return DPAL[(h >>> 0) % DPAL.length];
+};
+
 const TC_TARGET = 80;   // timeliness / completeness target (%): drives the chart reference line and the summary text
 const MAP_W = 400, MAP_PAD = 0.02, MAP_PCT = 0.01;
 
@@ -382,9 +437,15 @@ const MAP_W = 400, MAP_PAD = 0.02, MAP_PCT = 0.01;
  * Choose "Manual Edit" in the Layout dropdown: the marked sections (data-edit="...") become editable.
  * Saved text is kept in this browser's localStorage, per year / week / sub-city / woreda, and only for
  * sections that were actually changed, so everything else keeps following the data. */
+const dzSig_ = () => {                       // custom disease selection => its own set of saved edits
+  const a = ((D.options && D.options.diseases) || []).slice().sort().join(',');
+  if (!a) return '';
+  let h = 0; for (let i = 0; i < a.length; i++) h = (h * 31 + a.charCodeAt(i)) | 0;
+  return '_d' + (h >>> 0).toString(36);
+};
 const manKey_ = () => {
   const m = D.meta || {}, f = activeFilter_();
-  return 'epi_manual_' + m.year + '_' + m.week + '_' + norm(f.subcity) + '_' + norm(f.woreda);
+  return 'epi_manual_' + m.year + '_' + m.week + '_' + norm(f.subcity) + '_' + norm(f.woreda) + dzSig_();
 };
 function loadManual_() {
   try { return JSON.parse(localStorage.getItem(manKey_()) || '{}') || {}; } catch (e) { return {}; }
@@ -634,7 +695,7 @@ function distLevel_(d) {
   }
   return { arr: d.sub || [], noun: 'sub-cities' };
 }
-function richNarrative(d, extraTxt, M) {
+function richNarrative(d, extraTxt, M, limit) {
   const total = d.total || 0;
   if (!total) {
     let s = `No cases of <b>${esc(d.label.toLowerCase())}</b> were reported in Week ${M.week} of ${M.year}.`;
@@ -695,7 +756,7 @@ function richNarrative(d, extraTxt, M) {
   }
   if (extraTxt) sentences.push(extraTxt);
   if (d.narrative) sentences.push(d.narrative);
-  return sentences.join(' ');
+  return (limit ? sentences.slice(0, limit) : sentences).join(' ');   // limit = compact pages (more diseases per page)
 }
 function immediateNarrative(d, M) {
   if (!d.total) return 'No cases were reported in the current week.';
@@ -763,7 +824,7 @@ function render() {
       <h1 data-edit="hd_${n}">${esc(t)}</h1>
       <small${sm ? '' : ' data-edit="hd_wk"'}>${sm ? '' : 'EPI WEEK '+M.week+'<br>'+esc(M.range)}</small>
     </div>`;
-  const foot = n => `<div class="foot" data-edit="foot_${n}">AACAHB | AAPHREML . Designed by : AARDMC &nbsp;|&nbsp; Epi Week ${M.week}/${M.year}. Page ${n}</div>`;
+  const foot = (n, disp) => `<div class="foot" data-edit="foot_${n}">AACAHB | AAPHREML . Designed by : AARDMC &nbsp;|&nbsp; Epi Week ${M.week}/${M.year}. Page ${disp || n}</div>`;
 
   function mapScopeIdx_(g, gm) {
     // Indices of the woreda polygons to draw: selected woreda, else selected sub-city, else null (= all).
@@ -829,7 +890,7 @@ function render() {
       const startX = c[0] - ROW_W / 2;
 
       list.forEach((dk, j) => {
-        const color = DCOL[dk] || NAVY;
+        const color = dcol(dk);
         const icon  = ICONS[dk] || '';
         const count = diseases[dk];
         const y = startY + j * (ROW_H + ROW_GAP);
@@ -915,7 +976,7 @@ function render() {
       const v = agg[i];
       const r = 3 + 12 * Math.sqrt(v.total / maxCase);
       const topD = Object.keys(v.byD).sort((a,b) => v.byD[b] - v.byD[a])[0];
-      const color = DCOL[topD] || '#888';
+      const color = dcol(topD);
       return `<circle cx="${c[0].toFixed(1)}" cy="${c[1].toFixed(1)}" r="${r.toFixed(1)}"
                     fill="${color}" fill-opacity="0.7"
                     stroke="${color}" stroke-width="1"/>`;
@@ -969,17 +1030,25 @@ function render() {
     (ma.total ? ' and an increasing trend of malaria cases' : '') +
     (pn.total ? ', under-five severe pneumonia' : '') + '.';
 
-  const block = (d, extraTxt) => `<div class="blk">
+  /* Density tier of a weekly page: 0 = the original look (1-2 diseases), 1..4 = progressively more compact
+   * (3, 4, 5-6, 7+ diseases on the page). Chart height, headings and narration shrink so the page count never grows. */
+  const tierOf = p => p <= 2 ? 0 : p === 3 ? 1 : p === 4 ? 2 : p <= 6 ? 3 : 4;
+  const TIER_VARS = {
+    portrait:  ['--b:190px;--m:120px', '--b:150px;--m:100px', '--b:120px;--m:80px', '--b:90px;--m:60px', '--b:56px;--m:40px'],
+    landscape: ['--b:340px;--m:250px', '--b:170px;--m:120px', '--b:170px;--m:120px', '--b:110px;--m:75px', '--b:62px;--m:44px']
+  };
+  const TIER_ICO = [42, 34, 28, 22, 16], TIER_LIM = [0, 4, 3, 2, 1];
+  const block = (d, extraTxt, p) => { const t = tierOf(p || 2); return `<div class="blk${t ? ' t' + t : ''}">
     <div class="dis">
-      ${ICONS[d.key] ? `<img src="${ICONS[d.key]}" style="width:42px;height:42px" alt="">` : ''}
-      <h2 data-edit="bh_${d.key}">${esc(d.label)}${d.key === 'severe_pneumonia_u5' ? ' in Under 5' : ''}</h2>
+      ${ICONS[d.key] ? `<img src="${ICONS[d.key]}" style="width:${TIER_ICO[t]}px;height:${TIER_ICO[t]}px" alt="">` : ''}
+      <h2 data-edit="bh_${d.key}">${esc(d.label)}${d.key === 'severe_pneumonia_u5' && !/under\s*5|children/i.test(d.label) ? ' in Under 5' : ''}</h2>
     </div>
-    <div class="row grow" style="${ORIENT === 'landscape' ? '--b:340px;--m:250px' : '--b:190px;--m:120px'}">
+    <div class="row grow" style="${TIER_VARS[ORIENT === 'landscape' ? 'landscape' : 'portrait'][t]}">
       <div class="ch"><canvas id="b-${d.key}"></canvas></div>
       <div class="ch"><canvas id="t-${d.key}"></canvas></div>
     </div>
-    <p class="txt" data-edit="bn_${d.key}">${richNarrative(d, extraTxt, M)}</p>
-  </div>`;
+    <p class="txt" data-edit="bn_${d.key}">${richNarrative(d, extraTxt, M, TIER_LIM[t])}</p>
+  </div>`; };
 
   const cardImmediate = d => {
     const narrative = d.narrative || immediateNarrative(d, M);
@@ -1009,12 +1078,13 @@ function render() {
   const immediateSummary = immTotal
     ? `In Week ${M.week}${immWhere}, the surveillance system detected a total of <b>${immTotal}</b> case${immTotal === 1 ? '' : 's'} across ${NUMW[nCat] || nCat} priority categories. ` +
       `Conditions requiring immediate public health action included ${joinAnd(immList.map(d => `<b>${d.total}</b> ${lbl(d)}`))}` +
-      (immZero.length ? `, while no ${joinAnd(immZero.map(lbl))} ${immZero.length === 1 ? 'was' : 'were'} reported` : '') + '. ' +
+      (immZero.length > 6 ? `, while no cases were reported for the other ${immZero.length} selected categories`
+        : immZero.length ? `, while no ${joinAnd(immZero.map(lbl))} ${immZero.length === 1 ? 'was' : 'were'} reported` : '') + '. ' +
       ((D.maternal.ytd || D.perinatal.ytd)
         ? `Cumulatively, from week 1 to week ${M.week} of ${M.year}, ${D.maternal.ytd ? `<b>${D.maternal.ytd}</b> maternal death${D.maternal.ytd === 1 ? '' : 's'}` : ''}${D.maternal.ytd && D.perinatal.ytd ? ' and ' : ''}${D.perinatal.ytd ? `<b>${D.perinatal.ytd}</b> perinatal death${D.perinatal.ytd === 1 ? '' : 's'}` : ''} ${(D.maternal.ytd || 0) + (D.perinatal.ytd || 0) === 1 ? 'has' : 'have'} been recorded. ` : '') +
       `In response, public health measures such as active case search and contact tracing have been implemented to interrupt disease transmission and prevent further occurrence of cases.` +
       (M.cn30 ? ` In addition, ${M.cn30} case${M.cn30 === 1 ? ' was' : 's were'} reported within 30 minutes to the next level, and the signals were verified and are under monitoring.` : '')
-    : `In Week ${M.week}${immWhere}, the surveillance system detected no cases across the ${NUMW[nCat] || nCat} immediately reportable priority categories (${joinAnd(D.immediate.map(lbl))}). ` +
+    : `In Week ${M.week}${immWhere}, the surveillance system detected no cases across the ${NUMW[nCat] || nCat} immediately reportable priority categories${nCat > 6 ? '' : ' (' + joinAnd(D.immediate.map(lbl)) + ')'}. ` +
       `Routine surveillance, active case search and community-based event monitoring continue so that any signal is detected, verified and acted on without delay.`;
 
   const pc = (a, b) => b ? (Math.round(a / b * 1000) / 10) + '%' : '0%';
@@ -1077,7 +1147,8 @@ function render() {
         <b>Case Count</b><br>
         ○ 1 &nbsp; ◯ 5 &nbsp; ⬤ 10+<br><br>
         <b>Priority IND</b><br>
-        ${D.immediate.map(d => `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${DCOL[d.key]||'#888'};margin-right:4px"></span>${esc(d.label)}<br>`).join('')}
+        ${(items => D.immediate.length > 8 ? `<div style="column-count:2;column-gap:8px;font-size:9px">${items}</div>` : items)(
+          D.immediate.map(d => `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${dcol(d.key)};margin-right:4px"></span>${esc(d.label)}<br>`).join(''))}
       </div>`;
 
   const page1 = L
@@ -1117,11 +1188,35 @@ function render() {
     ${tcSummary}
   </div>${foot(1)}</div>`;
 
-  const page2 = L
+  /* Immediately reportable cards: the original full cards for up to 5 diseases, compact two-column cards beyond that. */
+  const imm = D.immediate || [], nImm = imm.length;
+  const cardCompact = (d, xs) => {
+    const top = d.sub && d.sub.length ? ` · top: ${esc(d.sub[0][0])} (${d.sub[0][1]})` : '';
+    const txt = !d.total ? 'No cases reported.'
+      : (!xs && d.narrative) ? d.narrative
+      : `<b>${d.total}</b> case${d.total === 1 ? '' : 's'}${xs ? '' : top}`;
+    return `<div class="card sm${xs ? ' xs' : ''}">
+      ${ICONS[d.key] ? `<img src="${ICONS[d.key]}" alt="">` : ''}
+      <div><h3 data-edit="ch_${d.key}">${esc(d.label)}</h3><div class="txt" data-edit="cn_${d.key}">${txt}</div></div>
+    </div>`;
+  };
+  const immCards = nImm <= 5 ? imm.map(cardImmediate).join('')
+    : `<div class="cards-grid${nImm > 12 ? ' xs' : ''}">${imm.map(d => cardCompact(d, nImm > 12)).join('')}</div>`;
+  const reviewsHtml = (first) => `<h2 data-edit="mat_h" style="margin-top:${first ? '0' : '10px'}">Maternal death review</h2>
+    <p class="txt" data-edit="mat_txt" style="margin:0">${matTxt}</p>
+    <h2 data-edit="per_h">Perinatal death review</h2>
+    <p class="txt" data-edit="per_txt" style="margin:0">${perTxt}</p>`;
+
+  const page2 = !nImm
+  ? `<div class="page">${hd('Maternal and Perinatal Death Reviews', 1, 2)}
+  <div class="body">
+    ${reviewsHtml(true)}
+  </div>${foot(2)}</div>`
+  : L
   ? `<div class="page">${hd('Immediately Reportable Diseases', 1, 2)}
   <div class="body">
     <div class="l2 grow" style="--b:560px;--m:420px">
-      <div class="col">${D.immediate.map(cardImmediate).join('')}</div>
+      <div class="col">${immCards}</div>
       <div class="col">
         <h2 data-edit="mat_h" style="margin-top:0">Maternal death review</h2>
         <p class="txt" data-edit="mat_txt" style="margin:0">${matTxt}</p>
@@ -1140,7 +1235,7 @@ function render() {
   </div>${foot(2)}</div>`
   : `<div class="page">${hd('Immediately Reportable Diseases', 1, 2)}
   <div class="body">
-    ${D.immediate.map(cardImmediate).join('')}
+    ${immCards}
 
     <h2 data-edit="mat_h" style="margin-top:10px">Maternal death review</h2>
     <p class="txt" data-edit="mat_txt" style="margin:0">${matTxt}</p>
@@ -1159,20 +1254,27 @@ function render() {
     <p class="txt" style="margin:0" data-edit="imm_summary">${immediateSummary}</p>
   </div>${foot(2)}</div>`;
 
-  const W3o = L ? '<div class="l3 grow" style="--b:560px;--m:420px">' : '', W3c = L ? '</div>' : '';
-  let h = page1 + page2 + `
-
-  <div class="page">${hd('Weekly Reportable Diseases', 1, 3)}
+  /* Weekly diseases: the selected (or default) list is split over at most two pages, so the bulletin is never longer than 6 pages. */
+  const wkExtra = d => ({
+    malaria: `By species: <b>P. vivax ${D.malaria.pv}</b>, <b>P. falciparum ${D.malaria.pf}</b>, and <b>mixed ${D.malaria.mx}</b>. Slide positivity among suspected fever cases was <b>${D.malaria.pos ?? '—'}%</b>.`,
+    diarrhea_u5: 'Diarrhea in children under five reflects ongoing water, sanitation and hygiene (WASH) risks; reinforce case management, community awareness and oral rehydration therapy, especially during the rainy season.',
+    severe_pneumonia_u5: 'The trend typically rises with cooler temperatures, rainfall and indoor crowding, favouring respiratory-virus transmission. Strengthen influenza surveillance and case management protocols over the coming weeks.',
+    relapsing_fever: 'Relapsing fever cases require source investigation — typically tick or louse exposure — and vector control measures at the affected sites to interrupt transmission.'
+  })[d.key] || '';
+  const wkAll = D.weekly || [], wkHalf = Math.ceil(wkAll.length / 2);
+  const wkGroups = !wkAll.length ? [] : wkAll.length <= 2 ? [wkAll] : [wkAll.slice(0, wkHalf), wkAll.slice(wkHalf)];
+  PAGE_COUNT = 4 + wkGroups.length;
+  const wkPageHtml = (list, key) => {
+    const p = list.length, R = Math.ceil(p / 2);
+    const l3 = !L ? '' : p === 2 ? '<div class="l3 grow" style="--b:560px;--m:420px">'
+      : `<div class="l3 grow${p > 2 ? ' m' : ''}" style="--b:560px;--m:420px;grid-template-columns:${p === 1 ? '1fr' : '1fr 1fr'};grid-template-rows:repeat(${R},minmax(0,1fr))">`;
+    return `<div class="page">${hd('Weekly Reportable Diseases', 1, key)}
   <div class="body">
-    ${W3o}${block(ma, `By species: <b>P. vivax ${D.malaria.pv}</b>, <b>P. falciparum ${D.malaria.pf}</b>, and <b>mixed ${D.malaria.mx}</b>. Slide positivity among suspected fever cases was <b>${D.malaria.pos ?? '—'}%</b>.`)}
-    ${block(findD('diarrhea_u5'), 'Diarrhea in children under five reflects ongoing water, sanitation and hygiene (WASH) risks; reinforce case management, community awareness and oral rehydration therapy, especially during the rainy season.')}${W3c}
-  </div>${foot(3)}</div>
+    ${l3}${list.map(d => block(d, wkExtra(d), p)).join('')}${L ? '</div>' : ''}
+  </div>${foot(key)}</div>`;
+  };
 
-  <div class="page">${hd('Weekly Reportable Diseases', 1, 4)}
-  <div class="body">
-    ${W3o}${block(pn, 'The trend typically rises with cooler temperatures, rainfall and indoor crowding, favouring respiratory-virus transmission. Strengthen influenza surveillance and case management protocols over the coming weeks.')}
-    ${block(rf, 'Relapsing fever cases require source investigation — typically tick or louse exposure — and vector control measures at the affected sites to interrupt transmission.')}${W3c}
-  </div>${foot(4)}</div>
+  let h = page1 + page2 + wkGroups.map((g, i) => wkPageHtml(g, 3 + i)).join('\n') + `
 
   <div class="page">${hd('APHREM Weekly Epi Bulletin', 1, 5)}
   <div class="body">
@@ -1208,7 +1310,7 @@ function render() {
 
     <h2 data-edit="h_cebsum">CBES Weekly Executive Summary</h2>
     <p class="txt" data-edit="cebs_sum" style="margin:0">${cebsSummary}</p>
-  </div>${foot(5)}</div>
+  </div>${foot(5, 3 + wkGroups.length)}</div>
 
   <div class="page">${hd('Contributors and Data Sources', 1, 6)}
   <div class="body">
@@ -1245,7 +1347,7 @@ function render() {
         <a class="btn" data-edit="cta_b3" href="${esc(D.people.telegramUrl || TELEGRAM_URL)}" target="_blank" rel="noopener">Open bot</a>
       </div>
     </div>
-  </div>${foot(6)}</div>`;
+  </div>${foot(6, 4 + wkGroups.length)}</div>`;
 
   $('#app').innerHTML = h;
   $('#app').style.padding = '0';
@@ -1325,7 +1427,54 @@ function render() {
     }
   });
   resizeCharts();
+  fitPages();   // second pass once the charts are in place (clears a transient first-pass layout warning)
 }
+
+/* ---- Disease Switch ---- */
+const DSEL = new Set();            // keys ticked in the panel
+let DAPPLIED = '';                 // selection the current bulletin was built with
+const dsig_ = () => Array.from(DSEL).sort().join(',');
+function updateDisBtn_() {
+  const b = document.getElementById('f-dis'); if (!b) return;
+  b.textContent = DSEL.size ? DSEL.size + ' selected' : 'Default (no selection)';
+  b.classList.toggle('on', DSEL.size > 0);
+}
+function buildDisPanel_() {
+  const el = document.getElementById('dis-panel'), cat = D && D.options && D.options.diseaseCatalog;
+  if (!el || !cat) return;
+  const grp = (title, arr, start) => `<h4>${title} (${arr.length})</h4>` + arr.map((x, i) =>
+    `<label><input type="checkbox" value="${esc(x.key)}"${DSEL.has(x.key) ? ' checked' : ''} onchange="onDisChange(this)">` +
+    `<span>${start + i}. ${esc(x.label)}${x.na ? ' <small>(no data column)</small>' : ''}</span></label>`).join('');
+  el.innerHTML = `<div class="dh"><b>Disease Switch</b><button type="button" onclick="clearDis(event)">Clear</button></div>
+    <div class="dnote">Optional. Nothing selected = the default bulletin. Selected diseases replace the default list.</div>` +
+    grp('A. Immediately Reportable Conditions', cat.imm, 1) +
+    grp('B. Weekly Reportable Conditions', cat.wk, cat.imm.length + 1);
+  updateDisBtn_();
+}
+function onDisChange(cb) {
+  if (cb.checked) DSEL.add(cb.value); else DSEL.delete(cb.value);
+  updateDisBtn_();
+}
+function clearDis(e) {
+  if (e) e.stopPropagation();
+  DSEL.clear();
+  document.querySelectorAll('#dis-panel input[type=checkbox]').forEach(c => { c.checked = false; });
+  updateDisBtn_();
+}
+function toggleDis(e) {
+  e.stopPropagation();
+  const p = document.getElementById('dis-panel');
+  if (p.classList.contains('on')) { closeDis_(); return; }
+  document.getElementById('xlist').classList.remove('on');
+  p.classList.add('on');
+}
+function closeDis_() {                     // closing the panel applies a changed selection
+  const p = document.getElementById('dis-panel');
+  if (!p || !p.classList.contains('on')) return;
+  p.classList.remove('on');
+  if (D && D.meta && dsig_() !== DAPPLIED) applyFilters(false);
+}
+document.addEventListener('click', closeDis_);
 
 function populateFilters() {
   const o = D.options; if (!o) return;
@@ -1339,6 +1488,7 @@ function populateFilters() {
   fill('f-week', o.weeks.map(w=>({v:w,t:'Week '+w})), o.week);
   fill('f-sub',  [{v:'',t:'All Sub-Cities'}].concat(o.subcities.map(s=>({v:s,t:s}))), o.filter.subcity);
   updateWoredas(o.filter.woreda);
+  buildDisPanel_();
 }
 function updateWoredas(selected) {
   const o = D.options; if (!o) return;
@@ -1368,7 +1518,8 @@ function applyFilters(refresh) {
   const subcity = document.getElementById('f-sub').value;
   const woreda = document.getElementById('f-wor').value;
   const ld = document.getElementById('loading'); ld.classList.add('on');
-  callApi(year, week, subcity, woreda, !!refresh, false)
+  DAPPLIED = dsig_();
+  callApi(year, week, subcity, woreda, !!refresh, false, Array.from(DSEL).join(','))
     .then(res => {
       ld.classList.remove('on');
       if (!res || !res.ok) { showErr('Server: ' + (res && res.error || 'unknown')); return; }
@@ -1387,6 +1538,7 @@ function resetFilters() {
   if (EDITING) setEditing_(false);
   const o = D.options;
   document.getElementById('f-sub').value = '';
+  clearDis(); DAPPLIED = '';               // no selection = back to the default bulletin
   document.getElementById('f-year').value = o.years[o.years.length - 1];
   document.getElementById('f-week').value = o.weeks[o.weeks.length - 1];
   updateWoredas();
