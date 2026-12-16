@@ -5,7 +5,7 @@
 <title>Epi Bulletin</title>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-<!-- PptxGenJS is now loaded on demand (see loadPptx_) so it no longer slows down the first page load -->
+<script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
 <script src="vendor/polygon-clipping.umd.min.js"></script>
 
 <style>
@@ -271,7 +271,7 @@ body.landscape{--page-w:1280px;--page-h:719px}
   <label>Year<select id="f-year" onchange="onYearChange()" aria-label="Year filter"></select></label>
   <label>Epi Week<select id="f-week" aria-label="Epi week filter"></select></label>
   <div class="fg"><span>Disease Switch</span>
-    <button type="button" id="f-dis" onclick="toggleDis(event)" aria-haspopup="true">Default</button>
+    <button type="button" id="f-dis" onclick="toggleDis(event)" aria-haspopup="true">Default (no selection)</button>
     <div class="dpanel" id="dis-panel" onclick="event.stopPropagation()"></div>
   </div>
   <label>Layout<select id="f-orient" onchange="setOrientation(this.value)" aria-label="Page layout">
@@ -356,16 +356,14 @@ window.addEventListener('resize', () => { if (LAYOUT === 'fullscreen') applyFit_
 
 /* ================= API CLIENT (GitHub Pages -> Apps Script) ================= */
 let D = null;
-let OPT = null;                       // options of a year picked in the Year dropdown but not applied yet
-const O_ = () => OPT || (D && D.options);
 let EDITING = false, MAN = {};
 applyOrientation_();
 const API_URL = 'https://script.google.com/macros/s/AKfycbzU3FOnIGWIbIpQavnfJY6S10QfuHpCGFob_4IfJXDawjA_tnIOD4mahAAGi13LIiYN/exec';
-const API_TOKEN = 'xcvpddanieldamtew091101getahunhilu';   // NOTE: visible to anyone who opens this page; rotate it and do not rely on it for security
-function callApiOnce_(year, week, sub, wor, refresh, assets, diseases, only) {
+const API_TOKEN = 'xcvpddanieldamtew091101getahunhilu';   // same value as the API_TOKEN script property, or leave empty
+function callApi(year, week, sub, wor, refresh, assets, diseases) {
   const q = new URLSearchParams({ api: 1, year: year || 0, week: week || 0,
     subcity: sub || '', woreda: wor || '', refresh: refresh ? 1 : 0,
-    assets: assets ? 1 : 0, diseases: diseases || '', only: only || '', token: API_TOKEN });
+    assets: assets ? 1 : 0, diseases: diseases || '', token: API_TOKEN });
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 150000);
   return fetch(API_URL + '?' + q.toString(), { signal: ctl.signal })
@@ -380,44 +378,6 @@ function callApiOnce_(year, week, sub, wor, refresh, assets, diseases, only) {
       throw e;
     })
     .finally(() => clearTimeout(timer));
-}
-/* One automatic retry: Apps Script often fails the first call after idle (cold start). A timeout is not retried. */
-function callApi(...a) {
-  return callApiOnce_(...a).catch(e =>
-    /No answer from Apps Script/.test(e && e.message) ? Promise.reject(e)
-      : new Promise(r => setTimeout(r, 800)).then(() => callApiOnce_(...a)));
-}
-
-/* Static assets (logo, icons, boundaries) are fetched separately and kept in the browser for 24 h. */
-const idb_ = (mode, fn) => new Promise((res, rej) => {
-  try {
-    const rq = indexedDB.open('epi_cache', 1);
-    rq.onupgradeneeded = () => rq.result.createObjectStore('kv');
-    rq.onerror = () => rej(rq.error);
-    rq.onsuccess = () => {
-      const r = fn(rq.result.transaction('kv', mode).objectStore('kv'));
-      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
-    };
-  } catch (e) { rej(e); }
-});
-function fetchAssets_(force) {
-  return (force ? Promise.resolve(null)
-      : idb_('readonly', st => st.get('assets')).then(a => a && Date.now() - a.t < 864e5 ? a.v : null).catch(() => null))
-    .then(hit => hit || callApi(0, 0, '', '', false, false, '', 'assets').then(res => {
-      if (!res || !res.ok) throw new Error('Assets: ' + (res && res.error || 'unknown'));
-      idb_('readwrite', st => st.put({ t: Date.now(), v: res.data }, 'assets')).catch(() => {});
-      return res.data;
-    }));
-}
-/* PptxGenJS is only needed for the PPT export, so it is loaded the first time it is used. */
-function loadPptx_() {
-  if (typeof PptxGenJS !== 'undefined') return Promise.resolve();
-  return new Promise((res, rej) => {
-    const s = document.createElement('script');
-    s.src = 'https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js';
-    s.onload = res; s.onerror = () => rej(new Error('PPT library failed to load.'));
-    document.head.appendChild(s);
-  });
 }
 
 const CHARTS = [];
@@ -1470,38 +1430,23 @@ function render() {
   fitPages();   // second pass once the charts are in place (clears a transient first-pass layout warning)
 }
 
-/* ---- Disease Switch ----
- * The default bulletin diseases are pre-ticked. The server receives '' while the selection equals the default
- * (= the original default lists), or the full list of ticked diseases otherwise, so a default disease can never
- * be dropped by accident. Unticking everything restores the default. */
+/* ---- Disease Switch ---- */
 const DSEL = new Set();            // keys ticked in the panel
-let DEFKEYS = [];                  // default bulletin diseases (sent by the server in options.defaultDiseases)
 let DAPPLIED = '';                 // selection the current bulletin was built with
 const dsig_ = () => Array.from(DSEL).sort().join(',');
-const isDefaultSel_ = () => dsig_() === DEFKEYS.slice().sort().join(',');
-const disParam_ = () => isDefaultSel_() ? '' : Array.from(DSEL).join(',');
-function initDis_() {              // first load only: pre-tick the default diseases
-  const d = D && D.options && D.options.defaultDiseases;
-  if (!d || DEFKEYS.length) return;
-  DEFKEYS = d.slice();
-  DEFKEYS.forEach(k => DSEL.add(k));
-  DAPPLIED = dsig_();
-}
 function updateDisBtn_() {
   const b = document.getElementById('f-dis'); if (!b) return;
-  const def = isDefaultSel_();
-  b.textContent = def ? 'Default (' + DSEL.size + ' selected)' : DSEL.size + ' selected (custom)';
-  b.classList.toggle('on', !def);
+  b.textContent = DSEL.size ? DSEL.size + ' selected' : 'Default (no selection)';
+  b.classList.toggle('on', DSEL.size > 0);
 }
 function buildDisPanel_() {
-  const el = document.getElementById('dis-panel'), o = O_(), cat = o && o.diseaseCatalog;
+  const el = document.getElementById('dis-panel'), cat = D && D.options && D.options.diseaseCatalog;
   if (!el || !cat) return;
-  initDis_();
   const grp = (title, arr, start) => `<h4>${title} (${arr.length})</h4>` + arr.map((x, i) =>
     `<label><input type="checkbox" value="${esc(x.key)}"${DSEL.has(x.key) ? ' checked' : ''} onchange="onDisChange(this)">` +
     `<span>${start + i}. ${esc(x.label)}${x.na ? ' <small>(no data column)</small>' : ''}</span></label>`).join('');
-  el.innerHTML = `<div class="dh"><b>Disease Switch</b><button type="button" onclick="clearDis(event)">Reset to default</button></div>
-    <div class="dnote">The default bulletin diseases are pre-selected. Tick more to add them or untick to remove them. Leaving nothing ticked restores the default.</div>` +
+  el.innerHTML = `<div class="dh"><b>Disease Switch</b><button type="button" onclick="clearDis(event)">Clear</button></div>
+    <div class="dnote">Optional. Nothing selected = the default bulletin. Selected diseases replace the default list.</div>` +
     grp('A. Immediately Reportable Conditions', cat.imm, 1) +
     grp('B. Weekly Reportable Conditions', cat.wk, cat.imm.length + 1);
   updateDisBtn_();
@@ -1510,10 +1455,10 @@ function onDisChange(cb) {
   if (cb.checked) DSEL.add(cb.value); else DSEL.delete(cb.value);
   updateDisBtn_();
 }
-function clearDis(e) {             // = reset to the default selection
+function clearDis(e) {
   if (e) e.stopPropagation();
-  DSEL.clear(); DEFKEYS.forEach(k => DSEL.add(k));
-  document.querySelectorAll('#dis-panel input[type=checkbox]').forEach(c => { c.checked = DSEL.has(c.value); });
+  DSEL.clear();
+  document.querySelectorAll('#dis-panel input[type=checkbox]').forEach(c => { c.checked = false; });
   updateDisBtn_();
 }
 function toggleDis(e) {
@@ -1527,13 +1472,12 @@ function closeDis_() {                     // closing the panel applies a change
   const p = document.getElementById('dis-panel');
   if (!p || !p.classList.contains('on')) return;
   p.classList.remove('on');
-  if (!DSEL.size) clearDis();              // never build an empty bulletin: nothing ticked = default
   if (D && D.meta && dsig_() !== DAPPLIED) applyFilters(false);
 }
 document.addEventListener('click', closeDis_);
 
 function populateFilters() {
-  const o = O_(); if (!o) return;
+  const o = D.options; if (!o) return;
   const fill = (id, items, val) => {
     const el = document.getElementById(id); if (!el) return;
     el.innerHTML = items.map(x =>
@@ -1547,12 +1491,12 @@ function populateFilters() {
   buildDisPanel_();
 }
 function updateWoredas(selected) {
-  const o = O_(); if (!o) return;
+  const o = D.options; if (!o) return;
   const sub = document.getElementById('f-sub').value;
   let list = o.woredas || [];
   if (sub) list = list.filter(w => norm(o.worToSub[w]||'') === norm(sub));
   const el = document.getElementById('f-wor');
-  const cur = typeof selected === 'string' ? selected : el.value;
+  const cur = selected !== undefined ? selected : el.value;
   el.innerHTML = [{v:'',t:'All Woredas'}].concat(list.map(w=>({v:w,t:w})))
     .map(x => `<option value="${esc(x.v)}"${x.v===cur?' selected':''}>${esc(x.t)}</option>`).join('');
 }
@@ -1560,22 +1504,22 @@ function onYearChange() {
   const year = +document.getElementById('f-year').value;
   callApi(year, 0, '', '', false, false).then(res => {
     if (!res || !res.ok) { showErr('Year load failed: ' + (res && res.error || 'unknown')); return; }
-    OPT = res.data.options;               // pending options only: the displayed bulletin keeps its own D.options
-    if (res.data.geoMap && !D.geoMap) D.geoMap = res.data.geoMap;
+    D.options = res.data.options;
+    if (!D.icons) D.icons = res.data.icons;
+    if (!D.geo || !D.geo.wor) D.geo = res.data.geo;
+    if (res.data.geoMap) D.geoMap = res.data.geoMap;
     populateFilters();
   }).catch(e => showErr('Year load failed: ' + e.message));
 }
 function applyFilters(refresh) {
   if (EDITING) setEditing_(false);          // unsaved edits are dropped when the data is reloaded
-  if (!DSEL.size) clearDis();
   const year = +document.getElementById('f-year').value;
   const week = +document.getElementById('f-week').value;
   const subcity = document.getElementById('f-sub').value;
   const woreda = document.getElementById('f-wor').value;
   const ld = document.getElementById('loading'); ld.classList.add('on');
   DAPPLIED = dsig_();
-  if (refresh) idb_('readwrite', st => st.delete('assets')).catch(() => {});   // Refresh also re-reads logo / icons / boundaries next visit
-  callApi(year, week, subcity, woreda, !!refresh, false, disParam_())
+  callApi(year, week, subcity, woreda, !!refresh, false, Array.from(DSEL).join(','))
     .then(res => {
       ld.classList.remove('on');
       if (!res || !res.ok) { showErr('Server: ' + (res && res.error || 'unknown')); return; }
@@ -1585,7 +1529,6 @@ function applyFilters(refresh) {
       if (!nd.geo || !nd.geo.wor) nd.geo = D.geo;
       if (!nd.geoMap) nd.geoMap = D.geoMap;
       D = nd;
-      OPT = null;
       try { render(); } catch (e) { showErr('Render: ' + e.message); }
       populateFilters();
     })
@@ -1593,9 +1536,9 @@ function applyFilters(refresh) {
 }
 function resetFilters() {
   if (EDITING) setEditing_(false);
-  const o = O_();
+  const o = D.options;
   document.getElementById('f-sub').value = '';
-  clearDis();                              // back to the default diseases (pre-selected)
+  clearDis(); DAPPLIED = '';               // no selection = back to the default bulletin
   document.getElementById('f-year').value = o.years[o.years.length - 1];
   document.getElementById('f-week').value = o.weeks[o.weeks.length - 1];
   updateWoredas();
@@ -1894,7 +1837,7 @@ const EXP = {
 
 async function exportPPT() {
   try {
-    await loadPptx_();                      // library is fetched on first use only
+    if (typeof PptxGenJS === 'undefined') { alert('PPT library failed to load.'); return; }
     const M = D.meta;
     const pages = Array.from(document.querySelectorAll('#app .page'));
     if (pages.length !== PAGE_COUNT) {
@@ -1936,17 +1879,13 @@ async function exportPPT() {
   }
 }
 
-/* ================= BOOTSTRAP: data and static assets load in parallel ================= */
+/* ================= BOOTSTRAP: load data from Apps Script API ================= */
 (function boot() {
   const ld = document.getElementById('loading'); ld.classList.add('on');
-  Promise.all([
-    callApi(0, 0, '', '', false, false),                                   // data only (small, server-cached)
-    fetchAssets_().catch(e => { showErr('Assets: ' + e.message); return {}; })   // logo, icons, boundaries (browser-cached 24 h)
-  ]).then(([res, A]) => {
+  callApi(0, 0, '', '', false, true).then(res => {
     ld.classList.remove('on');
     if (!res || !res.ok) { showErr('Server: ' + (res && res.error || 'unknown')); return; }
     D = res.data;
-    D.logo = A.logo || ''; D.icons = A.icons || {}; D.geo = A.geo || null;
     try { render(); populateFilters(); } catch (e) { showErr('Render error: ' + e.message); }
   }).catch(e => { ld.classList.remove('on'); showErr('Load failed: ' + e.message); });
 })();
